@@ -134,11 +134,12 @@ query GetSuggestedTitles(${'$'}country: Country!, ${'$'}language: Language!, ${'
     fun tivimateInstalled(ctx: Context) = installed(ctx, Helper.TIVIMATE)
 
     /** TiviMate starten; mit eingeschaltetem Helfer wird der Titel dort ins Suchfeld eingetragen. */
-    fun tivimate(ctx: Context, t: Title): String? {
+    fun tivimate(ctx: Context, t: Title, ep: Helper.Ep? = null): String? {
+        if (ep != null && !Helper.enabled(ctx)) return "Für die Folgenauswahl den Helfer einschalten (Einstellungen → Helfer)"
         if (!launchApp(ctx, Helper.TIVIMATE)) return "TiviMate ist nicht installiert"
         if (Helper.enabled(ctx)) {
-            Helper.search = Helper.Search(Helper.TIVIMATE, t.title)
-            Helper.log("TiviMate gestartet, Suche „${t.title}“")
+            Helper.search = Helper.Search(Helper.TIVIMATE, t.title, ep = ep)
+            Helper.log("TiviMate gestartet, Suche „${t.title}“" + (ep?.let { " → S${it.season} E${it.episode}" } ?: ""))
             if (!HelperServiceBridge.start()) Helper.log("Helfer-Dienst läuft nicht (in den Bedienungshilfen aus- und wieder einschalten)")
             return null
         }

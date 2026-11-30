@@ -16,7 +16,10 @@ object Helper {
     }
 
     /** Suchbegriff in eine App (TiviMate) eintragen. */
-    class Search(val pkg: String, val query: String, val at: Long = System.currentTimeMillis()) {
+    /** ep: gewünschte Folge (nur TiviMate): nach der Suche Serie → Staffel → Folge anwählen */
+    class Ep(val season: Int, val episode: Int, val name: String)
+
+    class Search(val pkg: String, val query: String, val at: Long = System.currentTimeMillis(), val ep: Ep? = null) {
         @Volatile var clicks = 0
         @Volatile var last = 0L
         @Volatile var navPlanned = false

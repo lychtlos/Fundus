@@ -253,7 +253,7 @@ fun DetailScreen(app: AppState, start: Title) {
             // Staffeln und Folgen
             val sl = d?.seasonList.orEmpty()
             if (t.m == "serie" && t.id > 0 && sl.isNotEmpty()) {
-                item { Episodes(t, sl, d?.lastSeason ?: 1, d?.cert.orEmpty()) }
+                item { Episodes(t, sl, d?.lastSeason ?: 1, d?.cert.orEmpty(), app) }
             }
 
             // Trailer
@@ -379,7 +379,9 @@ private fun ActionButton(icon: ImageVector, label: String, active: Boolean, modi
 }
 
 @Composable
-private fun Episodes(t: Title, seasons: List<Pair<Int, Int>>, last: Int, cert: String) {
+private fun Episodes(t: Title, seasons: List<Pair<Int, Int>>, last: Int, cert: String, app: de.lychtlos.fundustv.AppState) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tivi = remember { Launcher.tivimateInstalled(ctx) }
     var sn by remember(t.k) { mutableStateOf(seasons.firstOrNull { it.first == last }?.first ?: seasons.first().first) }
     var eps by remember(t.k, sn) { mutableStateOf<List<de.lychtlos.fundustv.data.Episode>?>(null) }
     LaunchedEffect(t.k, sn) { eps = try { Tmdb.season(t.id, sn) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() } }
@@ -388,6 +390,7 @@ private fun Episodes(t: Title, seasons: List<Pair<Int, Int>>, last: Int, cert: S
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)) {
             Text("Staffeln & Folgen", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = C.ink)
             if (cert.isNotEmpty()) Text("   FSK $cert", fontSize = 14.sp, color = C.ink2)
+            if (tivi) Text("   OK: Folge in TiviMate · lange drücken: ganzer Text", fontSize = 13.sp, color = C.ink2)
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 6.dp, end = 56.dp, top = 6.dp, bottom = 6.dp)) {
             items(seasons, key = { it.first }) { (n, c) ->
@@ -399,17 +402,22 @@ private fun Episodes(t: Title, seasons: List<Pair<Int, Int>>, last: Int, cert: S
             L == null -> Text("Lädt …", color = C.ink2, fontSize = 14.sp, modifier = Modifier.padding(6.dp))
             L.isEmpty() -> Text("Keine Folgen gefunden.", color = C.ink2, fontSize = 14.sp, modifier = Modifier.padding(6.dp))
             else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = 6.dp, end = 56.dp, top = 10.dp, bottom = 16.dp)) {
-                items(L, key = { "${it.s}-${it.e}" }) { e -> EpisodeCard(e, e.date.isNotEmpty() && e.date > today) }
+                items(L, key = { "${it.s}-${it.e}" }) { e ->
+                    EpisodeCard(e, e.date.isNotEmpty() && e.date > today, onPlay = if (tivi) ({
+                        Launcher.tivimate(ctx, t, de.lychtlos.fundustv.data.Helper.Ep(e.s, e.e, e.name))?.let { app.say(it) }
+                    }) else null)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun EpisodeCard(e: de.lychtlos.fundustv.data.Episode, future: Boolean) {
+private fun EpisodeCard(e: de.lychtlos.fundustv.data.Episode, future: Boolean, onPlay: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     androidx.tv.material3.Surface(
-        onClick = { open = !open },
+        onClick = { if (onPlay != null && !future) onPlay() else open = !open },
+        onLongClick = { open = !open },
         modifier = Modifier.width(300.dp).graphicsLayer { alpha = if (future) 0.6f else 1f },
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(containerColor = C.surface, focusedContainerColor = C.surface2, contentColor = C.ink, focusedContentColor = C.ink),
