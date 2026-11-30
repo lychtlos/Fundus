@@ -1447,6 +1447,8 @@ function card(it,mode,reasons,isAi){
   return '<article class="card f-'+it.m+'" data-card="'+k+'"><button class="art-btn" data-act="detail" data-k="'+k+'" aria-label="Details zu '+esc(it.title)+'">'+art(it)+'</button><div class="body">'+meta+'<h3 class="t"><button class="tbtn" data-act="detail" data-k="'+k+'">'+esc(it.title)+'</button></h3>'+((()=>{const sb=[it.sub,it.m==='serie'?tviText(it):''].filter(Boolean).join(' · ');return sb||hasRating(it)?'<p class="sub">'+esc(sb)+(sb&&hasRating(it)?' · ':'')+ratingHtml(it)+'</p>':''})())+why+avHtml(it)+'<div class="acts">'+acts+'</div></div></article>';
 }
 const FILTER_TABS=['entdecken','merkliste','neu','suchen'];
+/* Genres eines Eintrags, TMDB-Serien-Doppelgenres aufgeteilt (passend zu den Film-Genres) */
+const wlGenres=it=>(it.genres||[]).flatMap(g=>g==='Sci-Fi & Fantasy'?['Science Fiction','Fantasy']:g==='Action & Adventure'?['Action','Abenteuer']:g==='War & Politics'?['Krieg','Politik']:[g]);
 /* Hinweis oben, wenn ein Bereich gefiltert ist (nicht auf Entdecken, dort ist es die Überschrift) */
 function medFilterBar(){if(ui.med==='alle'||!MEDIA[ui.med])return '';
   return '<div class="medf"><span class="h-ic">'+IC['m_'+ui.med]+'</span><span>'+MEDIA[ui.med].label+'</span><button class="btn ghost" data-act="medAll" aria-label="Filter aufheben">'+IC.x+'</button></div>'}
@@ -1584,13 +1586,20 @@ const VIEWS={
   merkliste(){
     let h='<div class="head"><h2>Merkliste</h2><button class="btn pri" data-act="addOpen">'+IC.plus+'Hinzufügen</button></div>';
     h+=medFilterBar();
-    const all=Object.values(S.items).filter(x=>x.status==='watch'&&medOk(x.m));
+    const all0=Object.values(S.items).filter(x=>x.status==='watch'&&medOk(x.m));
+    /* Genre-Filter: Genres der gemerkten Titel, häufigste zuerst */
+    const gc={};all0.forEach(i=>new Set(wlGenres(i)).forEach(g=>gc[g]=(gc[g]||0)+1));
+    const gl=Object.entries(gc).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'de'));
+    if(ui.wlG&&!gc[ui.wlG])ui.wlG=null;
+    if(gl.length>1)h+='<div class="chips" style="margin:-2px 0 14px"><button class="chip" data-act="wlG" data-g="" aria-pressed="'+!ui.wlG+'">Alle Genres</button>'+gl.map(([g,n])=>'<button class="chip" data-act="wlG" data-g="'+esc(g)+'" aria-pressed="'+(ui.wlG===g)+'">'+esc(g)+' <span class="note">'+n+'</span></button>').join('')+'</div>';
+    const gOk=i=>!ui.wlG||wlGenres(i).includes(ui.wlG);
+    const all=all0.filter(gOk);
     if(!all.length)return h+'<div class="empty">'+emptyIc('mark')+'<p>'+(ui.med==='alle'?'Merkliste leer.':'Keine '+MEDIA[ui.med].label+' auf der Merkliste.')+'</p><button class="btn pri" data-act="addOpen">'+IC.plus+'Titel hinzufügen</button><button class="btn" data-act="tab" data-tab="entdecken">Zu den Vorschlägen</button></div>';
     const W=MODE==='live'&&S.settings.ai!==false&&S.ai&&S.ai.order||{};
     const nf=folList().length;
     if(nf)h+='<p class="note" style="margin-top:-6px">'+IC.play.replace('<svg','<svg style="width:14px;height:14px;vertical-align:-2px"')+' <button class="tbtn" data-act="drTab" data-tab="verfolgt" style="text-decoration:underline">'+nf+' verfolgt</button></p>';
     if(Object.keys(W).length)h+='<p class="note">✦ Nach Passung sortiert</p>';
-    ORDER.filter(medOk).forEach(m=>{const its=byStatus(m,'watch').sort((a,b)=>((W[a.k]||{}).r??999)-((W[b.k]||{}).r??999));if(!its.length)return;
+    ORDER.filter(medOk).forEach(m=>{const its=byStatus(m,'watch').filter(gOk).sort((a,b)=>((W[a.k]||{}).r??999)-((W[b.k]||{}).r??999));if(!its.length)return;
       if(isFS(m)&&!needsKey(m))ensureAv(m,its.filter(i=>!AV.has(i.k)));
       h+='<section class="sec f-'+m+'"><div class="sec-h"><h3>'+secT(m)+' <span class="st">'+its.length+'</span></h3>'+(m==='musik'&&MODE==='live'&&ytAllowed()?'<button class="btn" data-act="ytOpen">'+IC.play+'Playlist</button>':'')+'</div><div class="grid">'+its.map(i=>card(i,'watch',W[i.k]&&W[i.k].why?[W[i.k].why]:null,!!W[i.k])).join('')+'</div></section>'});
     return h;
@@ -2300,6 +2309,7 @@ const ACT={
     if(!FILTER_TABS.includes(ui.tab))ui.tab='entdecken';ui.med=m;
     if(ui.tab==='suchen'&&ui.gs){ui.gs.m=m}
     try{history.replaceState({tab:ui.tab,med:ui.med},'')}catch(e){}render();window.scrollTo({top:0})},
+  wlG(b){ui.wlG=b.dataset.g||null;render()},
   medAll(){ui.med='alle';if(ui.tab==='suchen'&&ui.gs)ui.gs.m='alle';render()},
   drTab(b){const t=b.dataset.tab;ui.drawer=false;doCloseDrawer();ui.tab=t;try{history.replaceState({tab:ui.tab,med:ui.med},'')}catch(e){}render();window.scrollTo({top:0})},
   gsMed(b){const G=ui.gs;if(!G)return;G.m=b.dataset.m;render();gsSearch();window.scrollTo({top:0})},
