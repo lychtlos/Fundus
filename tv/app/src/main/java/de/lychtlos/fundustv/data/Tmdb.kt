@@ -63,8 +63,13 @@ object Tmdb {
             gids = r.optJSONArray("genre_ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }
                 ?: r.optJSONArray("genres")?.objects()?.map { it.optInt("id") } ?: emptyList(),
             votes = r.optInt("vote_count"),
+            lang = r.optString("original_language"),
         )
     }
+
+    /** Vorschläge nur auf Deutsch oder Englisch (Anime nur über die Kategorie „Anime“) */
+    const val LANGS = "de|en"
+    fun langOk(t: Title) = t.lang.isEmpty() || t.lang == "de" || t.lang == "en"
 
     private fun mOf(type: String) = if (type == "movie") "film" else "serie"
 
@@ -82,6 +87,7 @@ object Tmdb {
             p["watch_region"] = "DE"
             p["with_watch_monetization_types"] = if (includeFree) "flatrate|free|ads" else "flatrate"
         }
+        p["with_original_language"] = LANGS
         p.putAll(extra)
         val d = call("/discover/$type", p)
         return d.optJSONArray("results")?.objects()?.mapNotNull { parse(mOf(type), it) } ?: emptyList()
@@ -144,7 +150,7 @@ query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, $
                 "tv" -> parse("serie", it)
                 else -> null
             }
-        } ?: emptyList()
+        }?.filter { langOk(it) } ?: emptyList()
     }
 
     suspend fun search(q: String, page: Int = 1): List<Title> {
@@ -195,7 +201,7 @@ query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, $
 
     suspend fun recommendations(t: Title): List<Title> {
         val d = call("/${t.type}/${t.id}/recommendations")
-        return d.optJSONArray("results")?.objects()?.mapNotNull { parse(t.m, it) } ?: emptyList()
+        return d.optJSONArray("results")?.objects()?.mapNotNull { parse(t.m, it) }?.filter { langOk(it) || (t.lang.isNotEmpty() && it.lang == t.lang) } ?: emptyList()
     }
 
     suspend fun details(t: Title): Details = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { detailsImpl(t) }

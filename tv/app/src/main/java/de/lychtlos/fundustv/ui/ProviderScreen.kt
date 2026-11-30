@@ -106,7 +106,7 @@ fun ProviderScreen(app: AppState, p: Screen.Provider) {
         val pop = if (jw.isNotEmpty()) coroutineScope {
             val gate = Semaphore(6)
             jw.map { id -> async { gate.withPermit { Tmdb.byId(kind, id) } } }.awaitAll().filterNotNull()
-                .filter { ok(it) && it.year >= yFrom && it.year <= yTo && (rating <= 0 || (it.rating ?: 0.0) >= rating) }
+                .filter { ok(it) && Tmdb.langOk(it) && it.year >= yFrom && it.year <= yTo && (rating <= 0 || (it.rating ?: 0.0) >= rating) }
         } else emptyList()
         if (pop.isNotEmpty()) out += Shelf("pv-pop", "Aktuell beliebt", pop, kind, "bei ${p.name} · JustWatch-Trend")
         else disc().takeIf { it.isNotEmpty() }?.let { out += Shelf("pv-pop", "Aktuell beliebt", it, kind, "bei ${p.name} · TMDB (JustWatch nicht verfügbar)") }
@@ -131,10 +131,10 @@ fun ProviderScreen(app: AppState, p: Screen.Provider) {
         shelves = out.toList()
 
         // 3. je Genre
-        val genres = GENRES.mapNotNull { g -> (if (type == "movie") g.movie else g.tv)?.let { g.name to it } }.distinctBy { it.second }
+        val genres = GENRES.mapNotNull { g -> (if (type == "movie") g.movie else g.tv)?.let { Triple(g.name, it, g.lang) } }.distinctBy { "${it.second}|${it.third}" }
         val rows = coroutineScope {
             val gate = Semaphore(6)
-            genres.map { (name, id) -> async { gate.withPermit { name to disc(extra = mapOf("with_genres" to id.toString())) } } }.awaitAll()
+            genres.map { (name, id, lang) -> async { gate.withPermit { name to disc(extra = mapOf("with_genres" to id.toString()) + (lang?.let { mapOf("with_original_language" to it) } ?: emptyMap())) } } }.awaitAll()
         }
         rows.filter { it.second.size >= 4 }.forEach { (name, l) -> out += Shelf("pv-g-$name", name, l, kind, null) }
         shelves = out.toList()

@@ -58,7 +58,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Genre mit den TMDB-IDs für Filme bzw. Serien (null = gibt es dort nicht). */
-data class Genre(val name: String, val movie: Int?, val tv: Int?)
+/** lang: eigene Originalsprache für die Kategorie (Anime = Animation aus Japan) */
+data class Genre(val name: String, val movie: Int?, val tv: Int?, val lang: String? = null)
 
 internal val GENRES = listOf(
     Genre("Action", 28, 10759), Genre("Abenteuer", 12, 10759), Genre("Animation", 16, 16), Genre("Komödie", 35, 35),
@@ -66,6 +67,7 @@ internal val GENRES = listOf(
     Genre("Horror", 27, null), Genre("Science-Fiction", 878, 10765), Genre("Fantasy", 14, 10765), Genre("Dokumentation", 99, 99),
     Genre("Familie", 10751, 10751), Genre("Liebe", 10749, null), Genre("Historie", 36, null), Genre("Krieg", 10752, 10768),
     Genre("Western", 37, 37), Genre("Musik", 10402, null), Genre("Reality", null, 10764), Genre("Kinder", null, 10762),
+    Genre("Anime", 16, 16, "ja"),
 )
 /** Zeiträume: (Name, von, bis) */
 internal val YEARS = listOf(
@@ -128,6 +130,7 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
                     val minVotes = when (mem.sort) { "rating" -> if (type == "movie") 400 else 150; else -> if (type == "movie") 80 else 30 }
                     val extra = mutableMapOf<String, String?>("page" to page.toString())
                     g?.let { extra["with_genres"] = it.toString() }
+                    mem.genre?.lang?.let { extra["with_original_language"] = it }
                     y.second?.let { extra["$dateKey.gte"] = it }
                     (y.third ?: if (mem.sort == "new") java.time.LocalDate.now().toString() else null)?.let { extra["$dateKey.lte"] = it }
                     if (mem.rating > 0) extra["vote_average.gte"] = mem.rating.toString()

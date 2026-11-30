@@ -14,6 +14,7 @@ data class Title(
     val gids: List<Int> = emptyList(),
     val votes: Int = 0,
     val ai: Boolean = false,    // von Claude ausgesucht
+    val lang: String = "",      // Originalsprache (ISO 639-1)
 ) {
     val k: String get() = "$m:$id"
     val type: String get() = if (m == "film") "movie" else "tv"

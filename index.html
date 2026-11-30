@@ -672,6 +672,8 @@ async function tmdb(path,params={}){
   const key=tmdbKeyNow();
   const u=new URL('https://api.themoviedb.org/3'+path);
   if(!('language' in params))params.language='de-DE';
+  // Vorschläge nur auf Deutsch/Englisch (Anime nur über die Kategorie „Anime“)
+  if(path.startsWith('/discover/')&&!('with_original_language' in params))params.with_original_language='de|en';
   Object.entries(params).forEach(([k,v])=>{if(v!==undefined&&v!=='')u.searchParams.set(k,v)});
   const h={accept:'application/json'};
   if(key.length>40)h.Authorization='Bearer '+key;else u.searchParams.set('api_key',key);
@@ -2391,7 +2393,7 @@ document.addEventListener('input',e=>{if(e.target.id==='wishQ')ui.wishQ=e.target
 /* ---------- Suche über alle Bereiche ---------- */
 const gsMedia=()=>ORDER.filter(m=>!needsKey(m));
 /* Katalog-Suche wie in Fundus TV: Filme/Serien mit Genre, Zeitraum, Bewertung, Sortierung, nur eigene Dienste */
-const GS_GEN=[['Action',28,10759],['Abenteuer',12,10759],['Animation',16,16],['Komödie',35,35],['Krimi',80,80],['Drama',18,18],['Thriller',53,null],['Mystery',9648,9648],['Horror',27,null],['Science-Fiction',878,10765],['Fantasy',14,10765],['Dokumentation',99,99],['Familie',10751,10751],['Liebe',10749,null],['Historie',36,null],['Krieg',10752,10768],['Western',37,37],['Musik',10402,null],['Reality',null,10764],['Kinder',null,10762]];
+const GS_GEN=[['Action',28,10759],['Abenteuer',12,10759],['Animation',16,16],['Komödie',35,35],['Krimi',80,80],['Drama',18,18],['Thriller',53,null],['Mystery',9648,9648],['Horror',27,null],['Science-Fiction',878,10765],['Fantasy',14,10765],['Dokumentation',99,99],['Familie',10751,10751],['Liebe',10749,null],['Historie',36,null],['Krieg',10752,10768],['Western',37,37],['Musik',10402,null],['Reality',null,10764],['Kinder',null,10762],['Anime',16,16,'ja']];
 const GS_Y=[['Alle Jahre',null,null],['Ab 2020','2020-01-01',null],['2010er','2010-01-01','2019-12-31'],['2000er','2000-01-01','2009-12-31'],['1990er','1990-01-01','1999-12-31'],['Älter',null,'1989-12-31']];
 const GS_R=[[0,'Jede Bewertung'],[6,'★ ab 6'],[7,'★ ab 7'],[8,'★ ab 8']];
 const GS_S=[['popularity','Beliebt'],['new','Neueste'],['rating','Beste Bewertung']];
@@ -2421,7 +2423,7 @@ async function gsCatLoad(more){
       if(g&&!gid)return [];
       const dk=type==='movie'?'primary_release_date':'first_air_date';const y=GS_Y[f.y];
       const p={sort_by:f.s==='new'?dk+'.desc':f.s==='rating'?'vote_average.desc':'popularity.desc','vote_count.gte':String(f.s==='rating'?(type==='movie'?400:150):(type==='movie'?80:30)),page:String(page),include_adult:'false'};
-      if(gid)p.with_genres=String(gid);if(y[1])p[dk+'.gte']=y[1];const lte=y[2]||(f.s==='new'?new Date().toISOString().slice(0,10):null);if(lte)p[dk+'.lte']=lte;
+      if(gid)p.with_genres=String(gid);if(g&&g[3])p.with_original_language=g[3];if(y[1])p[dk+'.gte']=y[1];const lte=y[2]||(f.s==='new'?new Date().toISOString().slice(0,10):null);if(lte)p[dk+'.lte']=lte;
       if(f.r)p['vote_average.gte']=String(f.r);
       if(f.mine&&S.settings.providers.length){p.with_watch_providers=S.settings.providers.join('|');p.watch_region='DE';p.with_watch_monetization_types=S.settings.includeFree!==false?'flatrate|free|ads':'flatrate'}
       const d=await tmdb('/discover/'+type,p);return (d.results||[]).map(r=>tmdbItem(m,r));

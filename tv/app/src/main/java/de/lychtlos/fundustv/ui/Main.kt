@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -67,10 +68,13 @@ class Memories {
 fun Shell(app: AppState, rail: Boolean, content: @Composable () -> Unit) {
     // Menü liegt über dem Inhalt: beim Aufklappen wird der Inhalt nicht neu angeordnet (flüssiger)
     val railReq = remember { androidx.compose.ui.focus.FocusRequester() }
+    val contentReq = remember { androidx.compose.ui.focus.FocusRequester() }
     Box(Modifier.fillMaxSize().background(C.bg)) {
         // Inhalt: Hoch/Runter verlassen den Inhalt nie (kein Sprung ins Menü), Links am Rand öffnet das Menü
         Box(
             Modifier.fillMaxSize().padding(start = if (rail) 84.dp else 0.dp)
+                .focusRequester(contentReq)
+                .focusRestorer()
                 .focusProperties {
                     exit = { d ->
                         when (d) {
@@ -82,7 +86,7 @@ fun Shell(app: AppState, rail: Boolean, content: @Composable () -> Unit) {
                 }
                 .focusGroup(),
         ) { content() }
-        if (rail) Rail(app, railReq)
+        if (rail) Rail(app, railReq, contentReq)
     }
 }
 
@@ -125,7 +129,7 @@ private fun iconOf(t: Tab): ImageVector = when (t) {
 }
 
 @Composable
-private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequester) {
+private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequester, contentReq: androidx.compose.ui.focus.FocusRequester) {
     var open by remember { mutableStateOf(false) }
     val w by animateDpAsState(if (open) 250.dp else 84.dp, androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "rail")
     Column(
@@ -134,6 +138,17 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
             .fillMaxHeight()
             .background(if (open) Brush.horizontalGradient(listOf(C.surface, C.surface, C.surface.copy(alpha = 0.92f))) else Brush.horizontalGradient(listOf(C.bg, C.bg)))
             .onFocusChanged { open = it.hasFocus }
+            // Rechts (auch von den Dienst-Logos) führt zurück in den Inhalt; oben/unten bleibt im Menü
+            .focusProperties {
+                exit = { d ->
+                    when (d) {
+                        androidx.compose.ui.focus.FocusDirection.Right -> contentReq
+                        androidx.compose.ui.focus.FocusDirection.Left, androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down -> androidx.compose.ui.focus.FocusRequester.Cancel
+                        else -> androidx.compose.ui.focus.FocusRequester.Default
+                    }
+                }
+            }
+            .focusGroup()
             .padding(vertical = 28.dp, horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
