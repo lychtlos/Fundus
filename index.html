@@ -2312,6 +2312,10 @@ const ACT={
   wlG(b){ui.wlG=b.dataset.g||null;render()},
   medAll(){ui.med='alle';if(ui.tab==='suchen'&&ui.gs)ui.gs.m='alle';render()},
   drTab(b){const t=b.dataset.tab;ui.drawer=false;doCloseDrawer();ui.tab=t;try{history.replaceState({tab:ui.tab,med:ui.med},'')}catch(e){}render();window.scrollTo({top:0})},
+  gsF(b){const G=ui.gs;if(!G)return;const f=gsF(G);const k=b.dataset.k,v=b.dataset.v;
+    if(k==='g')f.g=v||null;else if(k==='y')f.y=+v;else if(k==='r')f.r=+v;else if(k==='s')f.s=v;else if(k==='mine')f.mine=v==='1';
+    const y=window.scrollY;gsUpdate();window.scrollTo(0,y)},
+  gsMore(){gsCatLoad(true)},
   gsMed(b){const G=ui.gs;if(!G)return;G.m=b.dataset.m;render();gsSearch();window.scrollTo({top:0})},
   gsSet(b){const k=b.dataset.k,st=b.dataset.st;const it=REG.get(k)||S.items[k];if(!it)return;const cur=S.items[k]&&S.items[k].status;if(cur!==st){if(st==='love')heartPop(b);else if(st==='watch')flyToWatch(srcArt(b));else buzz(8)}else buzz(8);
     const nx=cur===st?null:st;const prev=setStatus(it,nx);if(nx!=='watch')delete ui.pool[it.m];
@@ -2357,14 +2361,65 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{if(e.target.id==='wishQ')ui.wishQ=e.target.value;if(e.target.id==='gsQ'&&ui.gs){ui.gs.q=e.target.value;gsSearch()}if(e.target.id==='addQ'&&ui.add){ui.add.q=e.target.value;addSearch()}if(e.target.id==='pickQ')pickSearch(e.target.value);if(e.target.id==='provQ'){ui.provQ=e.target.value;const g=$('#provGrid');if(g)g.innerHTML=provGridHtml()}});
 /* ---------- Suche über alle Bereiche ---------- */
 const gsMedia=()=>ORDER.filter(m=>!needsKey(m));
+/* Katalog-Suche wie in Fundus TV: Filme/Serien mit Genre, Zeitraum, Bewertung, Sortierung, nur eigene Dienste */
+const GS_GEN=[['Action',28,10759],['Abenteuer',12,10759],['Animation',16,16],['Komödie',35,35],['Krimi',80,80],['Drama',18,18],['Thriller',53,null],['Mystery',9648,9648],['Horror',27,null],['Science-Fiction',878,10765],['Fantasy',14,10765],['Dokumentation',99,99],['Familie',10751,10751],['Liebe',10749,null],['Historie',36,null],['Krieg',10752,10768],['Western',37,37],['Musik',10402,null],['Reality',null,10764],['Kinder',null,10762]];
+const GS_Y=[['Alle Jahre',null,null],['Ab 2020','2020-01-01',null],['2010er','2010-01-01','2019-12-31'],['2000er','2000-01-01','2009-12-31'],['1990er','1990-01-01','1999-12-31'],['Älter',null,'1989-12-31']];
+const GS_R=[[0,'Jede Bewertung'],[6,'★ ab 6'],[7,'★ ab 7'],[8,'★ ab 8']];
+const GS_S=[['popularity','Beliebt'],['new','Neueste'],['rating','Beste Bewertung']];
+const gsFS=G=>G.m==='alle'||G.m==='film'||G.m==='serie';
+const gsF=G=>G.f||(G.f={g:null,y:0,r:0,s:'popularity',mine:false});
+function gsFilterHtml(G){
+  const f=gsF(G);const ch=(k,v,l,on)=>'<button class="chip" data-act="gsF" data-k="'+k+'" data-v="'+esc(String(v))+'" aria-pressed="'+on+'">'+l+'</button>';
+  const gens=GS_GEN.filter(g=>G.m==='film'?g[1]:G.m==='serie'?g[2]:true);
+  return '<div class="chips" style="margin-bottom:8px">'+ch('g','',"Alle Genres",!f.g)+gens.map(g=>ch('g',g[0],g[0],f.g===g[0])).join('')+'</div>'+
+    '<div class="chips" style="margin-bottom:8px">'+GS_Y.map((y,i)=>ch('y',i,y[0],f.y===i)).join('')+'<span style="width:10px;flex:none"></span>'+GS_R.map(r=>ch('r',r[0],r[1],f.r===r[0])).join('')+'</div>'+
+    '<div class="chips" style="margin-bottom:14px">'+GS_S.map(x=>ch('s',x[0],x[1],f.s===x[0])).join('')+'<span style="width:10px;flex:none"></span>'+(S.settings.providers.length?ch('mine',f.mine?0:1,'Nur meine Dienste',f.mine):'')+'</div>';
+}
+/* Filter auf Suchtreffer (Film/Serie) anwenden */
+function gsOk(G,it){if(!gsFS(G)||(it.m!=='film'&&it.m!=='serie'))return true;const f=gsF(G);
+  if(f.g){const g=GS_GEN.find(x=>x[0]===f.g);const id=it.m==='film'?g[1]:g[2];if(!id||!(it.gids||[]).includes(id))return false}
+  const y=GS_Y[f.y];if(y[1]&&(!it.year||it.year<y[1].slice(0,4)))return false;if(y[2]&&(!it.year||it.year>y[2].slice(0,4)))return false;
+  if(f.r&&(it.rating||0)<f.r)return false;return true}
+async function gsCatLoad(more){
+  const G=ui.gs;if(!G)return;const f=gsF(G);const key=G.m+'|'+JSON.stringify(f);
+  if(!more&&G.cat&&G.cat.key===key&&(G.cat.items.length||G.cat.busy))return;
+  if(!more)G.cat={key,items:[],page:0,busy:false,more:true};
+  const C=G.cat;if(C.busy||!C.more)return;C.busy=true;gsUpdate();
+  const page=C.page+1;const types=G.m==='film'?['movie']:G.m==='serie'?['tv']:['tv','movie'];
+  try{
+    const lists=await Promise.all(types.map(async type=>{
+      const m=type==='movie'?'film':'serie';const g=f.g?GS_GEN.find(x=>x[0]===f.g):null;const gid=g?(type==='movie'?g[1]:g[2]):null;
+      if(g&&!gid)return [];
+      const dk=type==='movie'?'primary_release_date':'first_air_date';const y=GS_Y[f.y];
+      const p={sort_by:f.s==='new'?dk+'.desc':f.s==='rating'?'vote_average.desc':'popularity.desc','vote_count.gte':String(f.s==='rating'?(type==='movie'?400:150):(type==='movie'?80:30)),page:String(page),include_adult:'false'};
+      if(gid)p.with_genres=String(gid);if(y[1])p[dk+'.gte']=y[1];const lte=y[2]||(f.s==='new'?new Date().toISOString().slice(0,10):null);if(lte)p[dk+'.lte']=lte;
+      if(f.r)p['vote_average.gte']=String(f.r);
+      if(f.mine&&S.settings.providers.length){p.with_watch_providers=S.settings.providers.join('|');p.watch_region='DE';p.with_watch_monetization_types=S.settings.includeFree!==false?'flatrate|free|ads':'flatrate'}
+      const d=await tmdb('/discover/'+type,p);return (d.results||[]).map(r=>tmdbItem(m,r));
+    }));
+    if(G.cat!==C)return;
+    const mix=lists.length===2?Array.from({length:Math.max(lists[0].length,lists[1].length)}).flatMap((_,i)=>[lists[0][i],lists[1][i]].filter(Boolean)):lists[0];
+    const seen=new Set(C.items.map(x=>x.k));C.items=C.items.concat(mix.filter(x=>!seen.has(x.k)));C.page=page;C.more=mix.length>=10;
+  }catch(e){C.err=e.message||String(e);C.more=false}
+  C.busy=false;gsUpdate();
+}
 function gsResHtml(){
   const G=ui.gs;if(!G)return '';
+  const fs=gsFS(G);
+  if(G.q.trim().length<2&&fs){
+    const C=G.cat;if(!C||C.key!==G.m+'|'+JSON.stringify(gsF(G)))queueMicrotask(()=>gsCatLoad(false));
+    let h=gsFilterHtml(G);
+    if(!C||(!C.items.length&&C.busy))return h+skel(3);
+    if(C.err&&!C.items.length)return h+'<p class="err">'+esc(C.err)+'</p>';
+    if(!C.items.length)return h+'<div class="empty">'+emptyIc('search')+'<p>Nichts gefunden. Filter lockern.</p></div>';
+    return h+'<div class="grid">'+C.items.map(it=>card(it,'search')).join('')+'</div>'+(C.more?'<div class="more"><button class="btn" data-act="gsMore"'+(C.busy?' disabled':'')+'>'+(C.busy?'Lädt …':'Mehr laden')+'</button></div>':'');
+  }
   if(G.q.trim().length<2){
     const recent=Object.values(S.items).sort((a,b)=>b.ts-a.ts).slice(0,6);
     return (recent.length?'<div class="subh">Zuletzt bewertet</div><div class="grid">'+recent.map(i=>card(i,'search')).join('')+'</div>':'');
   }
-  const ms=G.m==='alle'?gsMedia():[G.m];let h='';let any=false,busy=false;
-  ms.forEach(m=>{const r=G.res[m];if(G.busy[m])busy=true;
+  const ms=G.m==='alle'?gsMedia():[G.m];let h=fs?gsFilterHtml(G):'';let any=false,busy=false;
+  ms.forEach(m=>{const r=(G.res[m]||null)&&G.res[m].filter(it=>gsOk(G,it));if(G.busy[m])busy=true;
     if(r&&r.length){any=true;const lim=G.m==='alle'?4:24;
       h+='<section class="sec f-'+m+'"><div class="sec-h"><h3>'+secT(m)+' <span class="st">'+r.length+'</span></h3>'+(G.m==='alle'&&r.length>lim?'<button class="btn ghost" data-act="gsMed" data-m="'+m+'">Alle '+r.length+' →</button>':'')+'</div><div class="grid">'+r.slice(0,lim).map(it=>card(it,'search')).join('')+'</div></section>'}
     else if(G.err[m]&&G.m!=='alle')h+='<p class="err">'+esc(G.err[m])+'</p>';
@@ -2374,7 +2429,7 @@ function gsResHtml(){
 }
 function gsUpdate(){const el=$('#gsRes');if(el&&ui.tab==='suchen')el.innerHTML=gsResHtml();
   /* Verfügbarkeit für gefundene Filme/Serien nachladen */
-  const G=ui.gs;if(!G)return;const need=['film','serie'].flatMap(m=>(G.res[m]||[]).slice(0,G.m==='alle'?4:24)).filter(it=>!AV.has(it.k));
+  const G=ui.gs;if(!G)return;const need=(G.q.trim().length<2&&G.cat?G.cat.items.slice(-40):['film','serie'].flatMap(m=>(G.res[m]||[]).slice(0,G.m==='alle'?4:24))).filter(it=>!AV.has(it.k));
   if(need.length&&!G.avBusy){G.avBusy=true;pool(need,6,it=>availFetch(it)).finally(()=>{G.avBusy=false;const e=$('#gsRes');if(e&&ui.tab==='suchen'){const y=window.scrollY;e.innerHTML=gsResHtml();window.scrollTo(0,y)}})}}
 let gsT=null,gsRun=0;
 function gsSearch(){const G=ui.gs;if(!G)return;clearTimeout(gsT);const q=G.q.trim();
