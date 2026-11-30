@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -159,8 +160,9 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
                 val rows = (n + c - 1) / c
                 c to minOf((inner - gap * (c - 1)) / c, (H - gap * (rows - 1)) / rows, 72.dp)
             }.maxBy { it.second.value }
-            AnimatedVisibility(open && mine.isNotEmpty(), enter = fadeIn(androidx.compose.animation.core.tween(200, 80)), exit = fadeOut(androidx.compose.animation.core.tween(120))) {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
+            val alpha by androidx.compose.animation.core.animateFloatAsState(if (open) 1f else 0f, androidx.compose.animation.core.tween(if (open) 220 else 120, if (open) 80 else 0), label = "logos")
+            if (open || alpha > 0f) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp).graphicsLayer { this.alpha = alpha }, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
                     mine.chunked(cols).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                             row.forEach { p -> ProviderDot(app, p, sz.coerceAtLeast(20.dp)) }
