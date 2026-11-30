@@ -139,7 +139,7 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
         Box(Modifier.height(48.dp).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) {
             if (open) Brand(24) else Text("F.", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = C.accent)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
         val main = listOf(Tab.Discover, Tab.Search, Tab.Watch, Tab.News, Tab.Follow)
         main.forEach { t -> RailItem(app, t, open, count(app, t), req = if (app.tab == t) railReq else null) }
         // eigene Dienste: Logos, zwei pro Reihe über die ganze Breite; Varianten („with Ads“) nur einmal.
@@ -148,18 +148,23 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
             app.providers.mapNotNull { id -> app.allProviders.firstOrNull { it.id == id } }
                 .groupBy { providerKey(it.name) }.values.map { g -> g.minBy { it.name.length } }
         }
-        Spacer(Modifier.height(10.dp))
-        // Größe so, dass alle Dienste ohne Scrollen in den freien Platz passen (höchstens 60 dp)
+        // Dienste nur im aufgeklappten Menü (zugeklappt wären sie zu klein zum Erkennen).
+        // Spaltenzahl (2–4) so gewählt, dass die Logos ohne Scrollen möglichst groß werden.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val gap = 8.dp
-            val rows = (mine.size + 1) / 2
-            val byW = (w - 28.dp - gap) / 2
-            val byH = if (rows > 0) (maxHeight - 8.dp - gap * (rows - 1)) / rows else byW
-            val sz = minOf(byW, byH, 60.dp).coerceAtLeast(16.dp)
-            Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
-                mine.chunked(2).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        pair.forEach { p -> ProviderDot(app, p, sz) }
+            val gap = 10.dp
+            val inner = 250.dp - 28.dp - 8.dp
+            val H = maxHeight - 16.dp
+            val n = mine.size.coerceAtLeast(1)
+            val (cols, sz) = (2..4).map { c ->
+                val rows = (n + c - 1) / c
+                c to minOf((inner - gap * (c - 1)) / c, (H - gap * (rows - 1)) / rows, 72.dp)
+            }.maxBy { it.second.value }
+            AnimatedVisibility(open && mine.isNotEmpty(), enter = fadeIn(androidx.compose.animation.core.tween(200, 80)), exit = fadeOut(androidx.compose.animation.core.tween(120))) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
+                    mine.chunked(cols).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            row.forEach { p -> ProviderDot(app, p, sz.coerceAtLeast(20.dp)) }
+                        }
                     }
                 }
             }
@@ -184,7 +189,7 @@ private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: Strin
     val sel = app.tab == t
     Surface(
         onClick = { app.toTab(t) },
-        modifier = Modifier.fillMaxWidth().height(52.dp).let { if (req != null) it.focusRequester(req) else it },
+        modifier = Modifier.fillMaxWidth().height(46.dp).let { if (req != null) it.focusRequester(req) else it },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (sel) C.accent.copy(alpha = 0.16f) else Color.Transparent,
@@ -217,7 +222,12 @@ private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz
         modifier = Modifier.size(sz),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(sz / 6)),
         colors = ClickableSurfaceDefaults.colors(containerColor = C.surface, focusedContainerColor = C.ink),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.12f),
+        // aktives Logo: deutlicher Rahmen in Akzentfarbe
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(3.dp, C.accent), inset = 0.dp, shape = RoundedCornerShape(sz / 6)),
+        ),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = androidx.tv.material3.Glow(C.accent.copy(alpha = 0.6f), 10.dp)),
     ) {
         if (p.logo != null) coil.compose.AsyncImage(p.logo, p.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(p.name.take(1), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
