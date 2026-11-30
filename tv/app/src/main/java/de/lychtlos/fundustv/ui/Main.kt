@@ -39,7 +39,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -74,11 +76,12 @@ fun Shell(app: AppState, rail: Boolean, content: @Composable () -> Unit) {
         Box(
             Modifier.fillMaxSize().padding(start = if (rail) 84.dp else 0.dp)
                 .focusRequester(contentReq)
-                .focusRestorer()
                 .focusProperties {
+                    // zurück aus dem Menü: genau dort weiter, wo man den Inhalt verlassen hat
+                    enter = { if (contentReq.restoreFocusedChild()) androidx.compose.ui.focus.FocusRequester.Cancel else androidx.compose.ui.focus.FocusRequester.Default }
                     exit = { d ->
                         when (d) {
-                            androidx.compose.ui.focus.FocusDirection.Left -> if (rail) railReq else androidx.compose.ui.focus.FocusRequester.Default
+                            androidx.compose.ui.focus.FocusDirection.Left -> if (rail) { contentReq.saveFocusedChild(); railReq } else androidx.compose.ui.focus.FocusRequester.Default
                             androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down -> androidx.compose.ui.focus.FocusRequester.Cancel
                             else -> androidx.compose.ui.focus.FocusRequester.Default
                         }
@@ -157,7 +160,7 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
         }
         Spacer(Modifier.height(4.dp))
         val main = listOf(Tab.Discover, Tab.Search, Tab.Watch, Tab.News, Tab.Follow)
-        main.forEach { t -> RailItem(app, t, open, count(app, t), req = if (app.tab == t) railReq else null) }
+        main.forEach { t -> RailItem(app, t, open, count(app, t), req = if (app.tab == t) railReq else null, contentReq = contentReq) }
         // eigene Dienste: Logos, zwei pro Reihe über die ganze Breite; Varianten („with Ads“) nur einmal.
         // Klick öffnet den Katalog des Dienstes. Bereich scrollt, wenn der Platz nicht reicht.
         val mine = remember(app.providers, app.allProviders) {
@@ -180,13 +183,13 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp).graphicsLayer { this.alpha = alpha }, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
                     mine.chunked(cols).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            row.forEach { p -> ProviderDot(app, p, sz.coerceAtLeast(20.dp)) }
+                            row.forEachIndexed { i, p -> ProviderDot(app, p, sz.coerceAtLeast(20.dp), if (i == row.lastIndex) contentReq else null) }
                         }
                     }
                 }
             }
         }
-        RailItem(app, Tab.Settings, open, null, label = app.user?.name?.ifEmpty { null } ?: Tab.Settings.label, req = if (app.tab == Tab.Settings) railReq else null)
+        RailItem(app, Tab.Settings, open, null, label = app.user?.name?.ifEmpty { null } ?: Tab.Settings.label, req = if (app.tab == Tab.Settings) railReq else null, contentReq = contentReq)
     }
 }
 
@@ -195,6 +198,15 @@ private fun providerKey(n: String) = n.lowercase()
     .replace(Regex("\\b(standard|basic)?\\s*with ads\\b|\\bmit werbung\\b|\\bamazon channel\\b"), "")
     .replace(Regex("[^a-z0-9+]"), "")
 
+/** Pfeil rechts auf einem Menüeintrag am rechten Rand: direkt zurück in den Inhalt */
+private fun Modifier.toContentOnRight(contentReq: androidx.compose.ui.focus.FocusRequester?): Modifier =
+    if (contentReq == null) this else onPreviewKeyEvent { e ->
+        if (e.key == androidx.compose.ui.input.key.Key.DirectionRight) {
+            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) runCatching { contentReq.requestFocus() }
+            true
+        } else false
+    }
+
 private fun count(app: AppState, t: Tab): Int? = when (t) {
     Tab.Watch -> app.fundus.watchlist().size.takeIf { it > 0 }
     Tab.Follow -> app.fundus.followList().size.takeIf { it > 0 }
@@ -202,11 +214,11 @@ private fun count(app: AppState, t: Tab): Int? = when (t) {
 }
 
 @Composable
-private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: String = t.label, req: androidx.compose.ui.focus.FocusRequester? = null) {
+private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: String = t.label, req: androidx.compose.ui.focus.FocusRequester? = null, contentReq: androidx.compose.ui.focus.FocusRequester? = null) {
     val sel = app.tab == t
     Surface(
         onClick = { app.toTab(t) },
-        modifier = Modifier.fillMaxWidth().height(46.dp).let { if (req != null) it.focusRequester(req) else it },
+        modifier = Modifier.fillMaxWidth().height(46.dp).let { if (req != null) it.focusRequester(req) else it }.toContentOnRight(contentReq),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (sel) C.accent.copy(alpha = 0.16f) else Color.Transparent,
@@ -233,10 +245,10 @@ private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: Strin
 }
 
 @Composable
-private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz: androidx.compose.ui.unit.Dp) {
+private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz: androidx.compose.ui.unit.Dp, contentReq: androidx.compose.ui.focus.FocusRequester?) {
     Surface(
         onClick = { app.go(de.lychtlos.fundustv.Screen.Provider(p.id, p.name, p.logo)) },
-        modifier = Modifier.size(sz),
+        modifier = Modifier.size(sz).toContentOnRight(contentReq),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(sz / 6)),
         colors = ClickableSurfaceDefaults.colors(containerColor = C.surface, focusedContainerColor = C.ink),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.12f),
