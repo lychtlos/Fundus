@@ -95,13 +95,17 @@ object Tmdb {
     private suspend fun jwPackages(): Map<Int, String> {
         jwShort?.let { return it }
         val r = Http.postJson("https://apis.justwatch.com/graphql", JSONObject().put("query", "{ packages(country: DE, platform: WEB) { packageId shortName } }"))
+        jwErr(r, "Dienste")
         val m = r.optJSONObject("data")?.optJSONArray("packages")?.objects().orEmpty()
             .associate { it.optInt("packageId") to it.optString("shortName") }.filterValues { it.isNotEmpty() }
         if (m.isNotEmpty()) jwShort = m
         return m
     }
+    private fun jwErr(r: JSONObject, what: String) {
+        r.optJSONArray("errors")?.optJSONObject(0)?.optString("message")?.let { Helper.log("JustWatch $what: ${it.take(120)}") }
+    }
     private val JW_POP = """
-query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, ${'$'}filter: TitleFilter, ${'$'}sortBy: PopularTitlesSorting) {
+query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, ${'$'}filter: TitleFilter, ${'$'}sortBy: PopularTitlesSorting!) {
   popularTitles(country: ${'$'}country, first: ${'$'}first, filter: ${'$'}filter, sortBy: ${'$'}sortBy) {
     edges { node { ... on MovieOrShow { content(country: ${'$'}country, language: ${'$'}language) { externalIds { tmdbId } } } } }
   }
@@ -115,15 +119,18 @@ query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, $
     suspend fun jwPopular(providerId: Int, m: String, first: Int = 40): List<Int> {
         val ck = "$providerId|$m"
         jwPopCache[ck]?.let { (t, l) -> if (System.currentTimeMillis() - t < 3 * 3600_000L) return l }
-        val short = runCatching { jwPackages()[providerId] }.getOrNull() ?: return emptyList()
+        val short = runCatching { jwPackages()[providerId] }.onFailure { Helper.log("JustWatch Dienste: ${it.message}") }.getOrNull()
+            ?: return emptyList<Int>().also { Helper.log("JustWatch: kein Kürzel für Dienst $providerId") }
         for (sort in listOf("TRENDING", "POPULAR")) {
             val vars = JSONObject().put("country", "DE").put("language", "de").put("first", first).put("sortBy", sort)
                 .put("filter", JSONObject().put("objectTypes", org.json.JSONArray().put(if (m == "film") "MOVIE" else "SHOW")).put("packages", org.json.JSONArray().put(short)))
             val ids = runCatching {
                 Http.postJson("https://apis.justwatch.com/graphql", JSONObject().put("query", JW_POP).put("variables", vars))
+                    .also { jwErr(it, sort) }
                     .optJSONObject("data")?.optJSONObject("popularTitles")?.optJSONArray("edges")?.objects().orEmpty()
                     .mapNotNull { it.optJSONObject("node")?.optJSONObject("content")?.optJSONObject("externalIds")?.optString("tmdbId")?.toIntOrNull() }
-            }.getOrDefault(emptyList()).distinct()
+            }.onFailure { Helper.log("JustWatch $sort: ${it.message}") }.getOrDefault(emptyList()).distinct()
+            Helper.log("JustWatch $sort ($short, $m): ${ids.size} Titel")
             if (ids.size >= 5) { jwPopCache[ck] = System.currentTimeMillis() to ids; return ids }
         }
         return emptyList()

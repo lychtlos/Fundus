@@ -109,7 +109,7 @@ fun ProviderScreen(app: AppState, p: Screen.Provider) {
                 .filter { ok(it) && it.year >= yFrom && it.year <= yTo && (rating <= 0 || (it.rating ?: 0.0) >= rating) }
         } else emptyList()
         if (pop.isNotEmpty()) out += Shelf("pv-pop", "Aktuell beliebt", pop, kind, "bei ${p.name} · JustWatch-Trend")
-        else disc().takeIf { it.isNotEmpty() }?.let { out += Shelf("pv-pop", "Aktuell beliebt", it, kind, "bei ${p.name}") }
+        else disc().takeIf { it.isNotEmpty() }?.let { out += Shelf("pv-pop", "Aktuell beliebt", it, kind, "bei ${p.name} · TMDB (JustWatch nicht verfügbar)") }
         shelves = out.toList()
 
         // 2. für Dich: KI-Tipps, die hier verfügbar sind, dann Lieblingsgenres
