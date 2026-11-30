@@ -2,7 +2,6 @@
 
 package de.lychtlos.fundustv.ui
 
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.tv.material3.FilterChip
@@ -15,7 +14,7 @@ fun FChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: (@Composable () -> Unit)? = null,
-    content: @Composable RowScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) = FilterChip(
     selected = selected,
     onClick = onClick,
