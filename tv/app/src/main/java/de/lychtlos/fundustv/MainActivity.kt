@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -76,13 +77,31 @@ class MainActivity : ComponentActivity() {
                 // Zurück auf einer Unterseite des Menüs führt zu „Entdecken“
                 BackHandler(enabled = app.stack.size == 1 && app.tab != de.lychtlos.fundustv.Tab.Discover) { app.open(de.lychtlos.fundustv.Tab.Discover) }
                 Box(Modifier.fillMaxSize().background(C.bg)) {
-                    // direkter Wechsel ohne Überblendung (die Überblendung zeigte kurz Schwarz)
-                    when (val s = app.screen) {
-                        Screen.Main -> MainScreen(app, mems)
-                        Screen.Login -> LoginScreen(app)
-                        is Screen.Detail -> androidx.compose.runtime.key(s.title.k, app.stack.size) { DetailScreen(app, s.title) }
-                        is Screen.Provider -> androidx.compose.runtime.key("pv" + s.id, app.stack.size) { de.lychtlos.fundustv.ui.ProviderScreen(app, s) }
-                        is Screen.Person -> androidx.compose.runtime.key("p" + s.id, app.stack.size) { de.lychtlos.fundustv.ui.PersonScreen(app, s) }
+                    // Seitenwechsel: neue Seite gleitet leicht herein und blendet ein, die alte bleibt darunter stehen
+                    // (kein Durchscheinen des dunklen Hintergrunds). Vorwärts von rechts, zurück von links.
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = app.screen to app.stack.size,
+                        transitionSpec = {
+                            val fwd = targetState.second >= initialState.second
+                            val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(280, easing = ease)) +
+                                androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(320, easing = ease)) { w -> if (fwd) w / 14 else -w / 14 } +
+                                androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(320, easing = ease), initialScale = if (fwd) 0.985f else 1.01f))
+                                .togetherWith(androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished)
+                                .apply { targetContentZIndex = targetState.second.toFloat() + if (fwd) 1f else 0f }
+                        },
+                        contentKey = { (s, d) -> when (s) { is Screen.Detail -> "d" + s.title.k + d; is Screen.Provider -> "pv" + s.id + d; is Screen.Person -> "p" + s.id + d; else -> s.toString() } },
+                        label = "screen",
+                    ) { (s, d) ->
+                        Box(Modifier.fillMaxSize().background(C.bg)) {
+                            when (s) {
+                                Screen.Main -> MainScreen(app, mems)
+                                Screen.Login -> LoginScreen(app)
+                                is Screen.Detail -> androidx.compose.runtime.key(s.title.k, d) { DetailScreen(app, s.title) }
+                                is Screen.Provider -> androidx.compose.runtime.key("pv" + s.id, d) { de.lychtlos.fundustv.ui.ProviderScreen(app, s) }
+                                is Screen.Person -> androidx.compose.runtime.key("p" + s.id, d) { de.lychtlos.fundustv.ui.PersonScreen(app, s) }
+                            }
+                        }
                     }
                     var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!restored) }
                     if (splash) Splash(ready = app.ready) { splash = false }

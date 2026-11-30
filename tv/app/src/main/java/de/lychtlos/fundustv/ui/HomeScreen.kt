@@ -87,9 +87,6 @@ fun DiscoverScreen(app: AppState, mem: HomeMemory) {
                         Text(l, fontSize = 15.sp)
                     }
                 }
-                Spacer(Modifier.width(18.dp))
-                // eigene Dienste als Hub: Klick öffnet deren Katalog
-                Box(Modifier.weight(1f)) { ProviderTiles(app) }
             }
         },
         empty = when {

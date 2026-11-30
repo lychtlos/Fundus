@@ -5,6 +5,7 @@ package de.lychtlos.fundustv.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -79,13 +80,29 @@ fun MainScreen(app: AppState, mem: Memories) {
                 }
                 .focusGroup(),
         ) {
-            when (app.tab) {
-                Tab.Discover -> DiscoverScreen(app, mem.discover)
-                Tab.Search -> SearchScreen(app, mem.search)
-                Tab.Watch -> WatchScreen(app, mem.watch)
-                Tab.News -> NewsScreen(app)
-                Tab.Follow -> FollowScreen(app)
-                Tab.Settings -> SettingsScreen(app)
+            // Menüwechsel: neue Seite steigt leicht auf und blendet ein, die alte bleibt darunter (kein Flackern)
+            androidx.compose.animation.AnimatedContent(
+                targetState = app.tab,
+                transitionSpec = {
+                    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                    val down = targetState.ordinal > initialState.ordinal
+                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, easing = ease)) +
+                        androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300, easing = ease)) { h -> if (down) h / 28 else -h / 28 })
+                        .togetherWith(androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished)
+                        .apply { targetContentZIndex = 1f }
+                },
+                label = "tab",
+            ) { t ->
+                Box(Modifier.fillMaxSize().background(C.bg)) {
+                    when (t) {
+                        Tab.Discover -> DiscoverScreen(app, mem.discover)
+                        Tab.Search -> SearchScreen(app, mem.search)
+                        Tab.Watch -> WatchScreen(app, mem.watch)
+                        Tab.News -> NewsScreen(app)
+                        Tab.Follow -> FollowScreen(app)
+                        Tab.Settings -> SettingsScreen(app)
+                    }
+                }
             }
         }
         Rail(app, railReq)
@@ -104,7 +121,7 @@ private fun iconOf(t: Tab): ImageVector = when (t) {
 @Composable
 private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequester) {
     var open by remember { mutableStateOf(false) }
-    val w by animateDpAsState(if (open) 250.dp else 84.dp, androidx.compose.animation.core.tween(160), label = "rail")
+    val w by animateDpAsState(if (open) 250.dp else 84.dp, androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "rail")
     Column(
         Modifier
             .width(w)
@@ -120,6 +137,19 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
         Spacer(Modifier.height(10.dp))
         val main = listOf(Tab.Discover, Tab.Search, Tab.Watch, Tab.News, Tab.Follow)
         main.forEach { t -> RailItem(app, t, open, count(app, t), req = if (app.tab == t) railReq else null) }
+        // eigene Dienste: kleine Logos, zwei pro Reihe; Klick öffnet den Katalog des Dienstes
+        val mine = app.providers.mapNotNull { id -> app.allProviders.firstOrNull { it.id == id } }
+        if (mine.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            val sz by animateDpAsState(if (open) 44.dp else 24.dp, androidx.compose.animation.core.tween(220), label = "logo")
+            Column(Modifier.padding(start = if (open) 12.dp else 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                mine.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { p -> ProviderDot(app, p, sz) }
+                    }
+                }
+            }
+        }
         Spacer(Modifier.weight(1f))
         RailItem(app, Tab.Settings, open, null, label = app.user?.name?.ifEmpty { null } ?: Tab.Settings.label, req = if (app.tab == Tab.Settings) railReq else null)
     }
@@ -159,5 +189,19 @@ private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: Strin
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz: androidx.compose.ui.unit.Dp) {
+    Surface(
+        onClick = { app.go(de.lychtlos.fundustv.Screen.Provider(p.id, p.name, p.logo)) },
+        modifier = Modifier.size(sz),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(sz / 4)),
+        colors = ClickableSurfaceDefaults.colors(containerColor = C.surface, focusedContainerColor = C.ink),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f),
+    ) {
+        if (p.logo != null) coil.compose.AsyncImage(p.logo, p.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(p.name.take(1), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
     }
 }
