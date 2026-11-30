@@ -218,6 +218,7 @@ details.rated .base{margin-top:8px}
 .rel{display:flex;flex-direction:column;gap:6px}
 .ev .ev-art{align-self:center}.ev .t .tbtn{font:inherit;color:inherit;text-align:left;padding:0;border:0;background:none;cursor:pointer;overflow-wrap:anywhere}
 .ev.is-fol{box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--surface))}.fol-tag{display:inline-flex;align-items:center;gap:3px;color:var(--accent);font-weight:700}.fol-tag svg{width:12px;height:12px}.pp-b{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:center}.pp-b:hover img,.pp-b:focus-visible img{outline:2px solid var(--accent);outline-offset:2px}
+.eps{display:flex;flex-direction:column;gap:12px}.ep{display:grid;grid-template-columns:132px 1fr;gap:12px;align-items:start}.ep img,.ep-ph{width:132px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--surface)}.ep-ph{display:grid;place-items:center;font-weight:700;color:var(--ink-2)}.ep b{display:block;font-size:14.5px}.ep small{color:var(--ink-2);font-size:12.5px}.ep p{margin:4px 0 0;font-size:13.5px;line-height:1.45}.ep.fut{opacity:.6}
 .medf{display:flex;align-items:center;gap:8px;margin:-4px 0 12px;padding:6px 6px 6px 12px;border-radius:999px;background:var(--surface);width:max-content;max-width:100%;font-weight:600}.medf .h-ic svg{width:18px;height:18px}.medf .btn{padding:4px;min-height:0}
 .fol-key{display:inline-block;width:12px;height:12px;border-radius:3px;box-shadow:inset 0 0 0 2px var(--accent);vertical-align:-1px}
 .follow-box{border:2px solid var(--accent);border-radius:calc(var(--r) + 6px);padding:12px;margin:6px 0 18px;background:color-mix(in srgb,var(--accent) 6%,transparent)}.follow-box .subh{margin-top:0;color:var(--accent);display:flex;align-items:center;gap:6px}.follow-box .subh svg{width:18px;height:18px}.follow-box .rel{gap:8px}.fol-none{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -1220,7 +1221,7 @@ async function detailFor0(it){
         people:((s._embedded||{}).cast||[]).slice(0,12).map(c=>({name:c.person.name,role:c.character&&c.character.name,img:c.person.image&&c.person.image.medium})),sections:[]};
     }
     const type=m==='film'?'movie':'tv';
-    const d=await tmdb('/'+type+'/'+it.id,{append_to_response:m==='film'?'credits,videos':'aggregate_credits,videos',include_video_language:'de,en'});
+    const d=await tmdb('/'+type+'/'+it.id,{append_to_response:m==='film'?'credits,videos':'aggregate_credits,videos,content_ratings',include_video_language:'de,en'});
     let overview=d.overview;if(!overview){try{overview=(await tmdb('/'+type+'/'+it.id,{language:'en-US'})).overview}catch(e){}}
     const vids=(d.videos&&d.videos.results||[]).filter(v=>v.site==='YouTube'&&/Trailer|Teaser/.test(v.type))
       .sort((a,b)=>((b.iso_639_1==='de')-(a.iso_639_1==='de'))||((b.type==='Trailer')-(a.type==='Trailer'))||((b.official?1:0)-(a.official?1:0)));
@@ -1237,8 +1238,12 @@ async function detailFor0(it){
       if(nx)rows.push({t:'Nächste: '+epCode(nx.season_number,nx.episode_number)+(nx.name?' · '+nx.name:''),sub:fmtDate(nx.air_date)});
       if(ls)rows.push({t:'Zuletzt: '+epCode(ls.season_number,ls.episode_number)+(ls.name?' · '+ls.name:''),sub:fmtDate(ls.air_date)});
       if(rows.length)sections.push({title:'Folgen',rows});
+      /* Staffeln für die Folgenübersicht (Specials ans Ende) */
+      var seasons=(d.seasons||[]).filter(x=>x.episode_count>0).map(x=>({n:x.season_number,name:x.name,count:x.episode_count})).sort((a,b)=>(a.n===0)-(b.n===0)||a.n-b.n);
+      var fsk=(((d.content_ratings||{}).results||[]).find(r=>r.iso_3166_1==='DE')||{}).rating||'';
+      if(fsk)facts.splice(2,0,['Altersfreigabe','FSK '+fsk]);
     }
-    return {backdrop:d.backdrop_path?TMDB_IMG+'w780'+d.backdrop_path:null,tagline:d.tagline,overview,facts,people,trailer:vids[0]?{key:vids[0].key,name:vids[0].name}:null,sections};
+    return {backdrop:d.backdrop_path?TMDB_IMG+'w780'+d.backdrop_path:null,tagline:d.tagline,overview,facts,people,trailer:vids[0]?{key:vids[0].key,name:vids[0].name}:null,seasons:typeof seasons!=='undefined'?seasons:null,lastSeason:m==='serie'&&d.last_episode_to_air?d.last_episode_to_air.season_number:null,sections};
   }
   if(m==='musik'){
     if(!isDz(it)){
@@ -1297,6 +1302,28 @@ function avFull(it){
     return xs.length?'<div class="avrow"><span class="st">'+lab+'</span>'+xs.map(p=>'<span class="avp'+(mine.has(p.id)?' mine':'')+'">'+(p.logo?'<img src="'+esc(p.logo)+'" alt="">':'')+esc(baseName(p.name))+'</span>').join('')+'</div>':''};
   const h=grp('Im Abo',av.flat)+grp('Kostenlos',av.free)+grp('Leihen, Kaufen',av.rent);
   return '<div class="subh">Verfügbar</div>'+(h||'<p class="note">Nicht im Streaming</p>');
+}
+/* Staffeln und Folgen einer Serie (TMDB, deutsch; fehlt die deutsche Inhaltsangabe, die englische mit Hinweis) */
+async function seasonEps(id,n){
+  const d=await tmdb('/tv/'+id+'/season/'+n);let en=null;
+  const eps=(d.episodes||[]);
+  if(eps.some(e=>!e.overview))try{en=await tmdb('/tv/'+id+'/season/'+n,{language:'en-US'})}catch(e){}
+  return eps.map(e=>{const o=e.overview||((en&&(en.episodes||[]).find(x=>x.episode_number===e.episode_number))||{}).overview||'';
+    return {s:e.season_number,e:e.episode_number,name:e.name,ov:o,en:!e.overview&&!!o,rt:e.runtime,r:e.vote_count>=3?e.vote_average:null,date:e.air_date,img:e.still_path?TMDB_IMG+'w300'+e.still_path:null}});
+}
+function epHtml(D,it,d){
+  const ss=d.seasons;if(D.sn==null){const cur=ss.filter(x=>x.n>0);D.sn=(cur.length?cur[cur.length-1]:ss[0]).n;const ls=d.lastSeason;if(ls)D.sn=ls}
+  D.eps=D.eps||{};
+  if(!D.eps[D.sn]&&!D.epBusy){const n=D.sn,k=D.k;D.epBusy=true;seasonEps(it.id,n).then(r=>{if(ui.detail&&ui.detail.k===k){ui.detail.eps[n]=r;ui.detail.epBusy=false;const b=$('#sheet .sheet-b');const y=b?b.scrollTop:0;renderDetail();const b2=$('#sheet .sheet-b');if(b2)b2.scrollTop=y}}).catch(e=>{if(ui.detail&&ui.detail.k===k){ui.detail.eps[n]=[];ui.detail.epBusy=false;ui.detail.epErr=e.message;renderDetail()}})}
+  let h='<div class="subh">Staffeln & Folgen</div><div class="chips" style="margin-bottom:10px">'+ss.map(x=>'<button class="chip" data-act="season" data-n="'+x.n+'" aria-pressed="'+(D.sn===x.n)+'">'+esc(x.n===0?'Specials':'Staffel '+x.n)+' <span class="note">'+x.count+'</span></button>').join('')+'</div>';
+  const L=D.eps[D.sn];
+  if(!L)return h+'<p class="note">Lädt …</p>';
+  if(!L.length)return h+'<p class="note">'+esc(D.epErr||'Keine Folgen gefunden.')+'</p>';
+  const today=new Date().toISOString().slice(0,10);
+  return h+'<div class="eps">'+L.map(e=>{const fut=e.date&&e.date>today;
+    const meta=[e.rt?e.rt+' Min.':'',e.r?'★ '+e.r.toFixed(1).replace('.',','):'',e.date?(fut?'ab ':'')+fmtDate(e.date):''].filter(Boolean).join(' · ');
+    return '<div class="ep'+(fut?' fut':'')+'">'+(e.img?'<img src="'+esc(e.img)+'" alt="" loading="lazy">':'<div class="ep-ph">'+e.e+'</div>')+'<div><b>'+e.e+'. '+esc(e.name||'Folge '+e.e)+'</b><small>'+esc(meta)+'</small>'+
+      (e.ov?'<p>'+esc(e.ov)+(e.en?' <span class="note">(englisch)</span>':'')+'</p>':'')+'</div></div>'}).join('')+'</div>';
 }
 /* Personenseite: weitere Serien und Filme einer Person (TMDB) */
 function openPerson(pid,name,img){
@@ -1366,6 +1393,7 @@ function renderDetail(){
       main+='<div class="subh">'+esc(sec.title)+'</div><div class="dt-rows">'+sec.rows.map(r=>{const q=r.q?links({...it,title:r.q,link:null})[0]:null;
         const lk=q?q:r.url?['Öffnen',r.url]:null;
         return '<div class="dt-row">'+(r.img?'<img src="'+esc(r.img)+'" alt="" loading="lazy">':'')+'<div><b>'+esc(r.t)+'</b><small>'+esc(r.sub||'')+'</small>'+(r.desc?'<p>'+esc(r.desc)+'</p>':'')+'</div>'+(lk?'<a class="btn ghost" href="'+esc(lk[1])+'" target="_blank" rel="noopener" aria-label="'+esc(lk[0])+' öffnen">'+IC.ext+'</a>':'')+'</div>'}).join('')+'</div>'});
+    if(it.m==='serie'&&d.seasons&&d.seasons.length&&/^\d+$/.test(String(it.id)))main+=epHtml(D,it,d);
     if(d.shots&&d.shots.length)main+='<div class="subh">Bilder</div><div class="shots">'+d.shots.map(u=>'<img src="'+esc(u)+'" alt="" loading="lazy">').join('')+'</div>';
   }
   if(isFS(it.m)&&!(it.demo&&MODE==='live'))main+=avFull(it);
@@ -2251,6 +2279,7 @@ const ACT={
   reshuffle(b){const m=b.dataset.m;resetPools(m==='alle'?null:[m]);render()},
   pick(b){openSheet(b.dataset.m)},
   closePick(){closeSheet()},
+  season(b){const D=ui.detail;if(!D)return;D.sn=+b.dataset.n;const sb=$('#sheet .sheet-b');const y=sb?sb.scrollTop:0;renderDetail();const b2=$('#sheet .sheet-b');if(b2)b2.scrollTop=y},
   person(b){openPerson(+b.dataset.pid,b.dataset.name,b.dataset.img||null)},
   ytOpen(){ytOpen()},
   ytTog(b){const k=b.dataset.k;const Y=ui.yt;if(Y.sel.has(k))Y.sel.delete(k);else Y.sel.add(k);ytRender()},
