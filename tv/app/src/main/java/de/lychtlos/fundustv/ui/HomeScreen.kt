@@ -53,7 +53,12 @@ class HomeMemory {
     val rows = HashMap<String, LazyListState>()
     var focusKey: String? = null
     var hero: Title? = null
+    var genre by mutableStateOf<String?>(null)
 }
+
+/** Genres eines Merklisten-Eintrags (TMDB-Serien-Doppelgenres aufgeteilt, wie in der Web-App) */
+fun itemGenres(app: AppState, t: Title): List<String> = (app.fundus.items[t.k]?.get("genres") as? List<*>).orEmpty().mapNotNull { it as? String }
+    .flatMap { g -> when (g) { "Sci-Fi & Fantasy" -> listOf("Science Fiction", "Fantasy"); "Action & Adventure" -> listOf("Action", "Abenteuer"); "War & Politics" -> listOf("Krieg", "Politik"); else -> listOf(g) } }
 
 fun medColor(m: String) = if (m == "film") C.film else C.serie
 fun medLabel(m: String) = if (m == "film") "Film" else "Serie"
@@ -76,12 +81,15 @@ fun DiscoverScreen(app: AppState, mem: HomeMemory) {
     Browse(
         app = app, mem = mem, groups = groups,
         header = {
-            Row(Modifier.padding(start = 8.dp, top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.padding(start = 8.dp, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf("alle" to "Alles", "serie" to "Serien", "film" to "Filme").forEach { (id, l) ->
                     FilterChip(selected = app.med == id, onClick = { app.med = id; mem.focusKey = null }) {
                         Text(l, fontSize = 15.sp)
                     }
                 }
+                Spacer(Modifier.width(18.dp))
+                // eigene Dienste als Hub: Klick öffnet deren Katalog
+                Box(Modifier.weight(1f)) { ProviderTiles(app) }
             }
         },
         empty = when {
@@ -95,7 +103,10 @@ fun DiscoverScreen(app: AppState, mem: HomeMemory) {
 /** Merkliste: Serien und Filme getrennt, Reihenfolge von Claude. */
 @Composable
 fun WatchScreen(app: AppState, mem: HomeMemory) {
-    val wl = app.fundus.watchlist()
+    val wl0 = app.fundus.watchlist()
+    val counts = wl0.flatMap { itemGenres(app, it).distinct() }.groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+    if (mem.genre != null && counts.none { it.key == mem.genre }) mem.genre = null
+    val wl = mem.genre?.let { g -> wl0.filter { g in itemGenres(app, it) } } ?: wl0
     val hasOrder = app.fundus.order.isNotEmpty()
     val groups = listOf("serie", "film").map { m ->
         Group(m, if (m == "serie") "Serien" else "Filme", listOfNotNull(
@@ -104,7 +115,15 @@ fun WatchScreen(app: AppState, mem: HomeMemory) {
     }.filter { it.shelves.isNotEmpty() }
     Browse(
         app = app, mem = mem, groups = groups,
-        header = { PageTitle("Merkliste") },
+        header = {
+            Column {
+                PageTitle("Merkliste")
+                if (counts.size > 1) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 48.dp)) {
+                    item { FilterChip(selected = mem.genre == null, onClick = { mem.genre = null; mem.focusKey = null }) { Text("Alle Genres", fontSize = 14.sp) } }
+                    items(counts.size) { i -> val (g, n) = counts[i]; FilterChip(selected = mem.genre == g, onClick = { mem.genre = g; mem.focusKey = null }) { Text("$g  $n", fontSize = 14.sp) } }
+                }
+            }
+        },
         empty = if (app.user == null) "Erst mit Fundus verbinden" else "Die Merkliste ist leer.",
     )
 }

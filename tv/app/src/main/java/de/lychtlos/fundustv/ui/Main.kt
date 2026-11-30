@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
+@file:OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 
 package de.lychtlos.fundustv.ui
 
@@ -35,6 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,8 +63,22 @@ class Memories {
 @Composable
 fun MainScreen(app: AppState, mem: Memories) {
     // Menü liegt über dem Inhalt: beim Aufklappen wird der Inhalt nicht neu angeordnet (flüssiger)
+    val railReq = remember { androidx.compose.ui.focus.FocusRequester() }
     Box(Modifier.fillMaxSize().background(C.bg)) {
-        Box(Modifier.fillMaxSize().padding(start = 84.dp)) {
+        // Inhalt: Hoch/Runter verlassen den Inhalt nie (kein Sprung ins Menü), Links am Rand öffnet das Menü
+        Box(
+            Modifier.fillMaxSize().padding(start = 84.dp)
+                .focusProperties {
+                    exit = { d ->
+                        when (d) {
+                            androidx.compose.ui.focus.FocusDirection.Left -> railReq
+                            androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down -> androidx.compose.ui.focus.FocusRequester.Cancel
+                            else -> androidx.compose.ui.focus.FocusRequester.Default
+                        }
+                    }
+                }
+                .focusGroup(),
+        ) {
             when (app.tab) {
                 Tab.Discover -> DiscoverScreen(app, mem.discover)
                 Tab.Search -> SearchScreen(app, mem.search)
@@ -71,7 +88,7 @@ fun MainScreen(app: AppState, mem: Memories) {
                 Tab.Settings -> SettingsScreen(app)
             }
         }
-        Rail(app)
+        Rail(app, railReq)
     }
 }
 
@@ -85,7 +102,7 @@ private fun iconOf(t: Tab): ImageVector = when (t) {
 }
 
 @Composable
-private fun Rail(app: AppState) {
+private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequester) {
     var open by remember { mutableStateOf(false) }
     val w by animateDpAsState(if (open) 250.dp else 84.dp, androidx.compose.animation.core.tween(160), label = "rail")
     Column(
@@ -102,9 +119,9 @@ private fun Rail(app: AppState) {
         }
         Spacer(Modifier.height(10.dp))
         val main = listOf(Tab.Discover, Tab.Search, Tab.Watch, Tab.News, Tab.Follow)
-        main.forEach { t -> RailItem(app, t, open, count(app, t)) }
+        main.forEach { t -> RailItem(app, t, open, count(app, t), req = if (app.tab == t) railReq else null) }
         Spacer(Modifier.weight(1f))
-        RailItem(app, Tab.Settings, open, null, label = app.user?.name?.ifEmpty { null } ?: Tab.Settings.label)
+        RailItem(app, Tab.Settings, open, null, label = app.user?.name?.ifEmpty { null } ?: Tab.Settings.label, req = if (app.tab == Tab.Settings) railReq else null)
     }
 }
 
@@ -115,11 +132,11 @@ private fun count(app: AppState, t: Tab): Int? = when (t) {
 }
 
 @Composable
-private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: String = t.label) {
+private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: String = t.label, req: androidx.compose.ui.focus.FocusRequester? = null) {
     val sel = app.tab == t
     Surface(
         onClick = { app.open(t) },
-        modifier = Modifier.fillMaxWidth().height(52.dp),
+        modifier = Modifier.fillMaxWidth().height(52.dp).let { if (req != null) it.focusRequester(req) else it },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (sel) C.accent.copy(alpha = 0.16f) else Color.Transparent,

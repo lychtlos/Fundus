@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 /** Genre mit den TMDB-IDs für Filme bzw. Serien (null = gibt es dort nicht). */
 data class Genre(val name: String, val movie: Int?, val tv: Int?)
 
-private val GENRES = listOf(
+internal val GENRES = listOf(
     Genre("Action", 28, 10759), Genre("Abenteuer", 12, 10759), Genre("Animation", 16, 16), Genre("Komödie", 35, 35),
     Genre("Krimi", 80, 80), Genre("Drama", 18, 18), Genre("Thriller", 53, null), Genre("Mystery", 9648, 9648),
     Genre("Horror", 27, null), Genre("Science-Fiction", 878, 10765), Genre("Fantasy", 14, 10765), Genre("Dokumentation", 99, 99),
@@ -68,11 +68,11 @@ private val GENRES = listOf(
     Genre("Western", 37, 37), Genre("Musik", 10402, null), Genre("Reality", null, 10764), Genre("Kinder", null, 10762),
 )
 /** Zeiträume: (Name, von, bis) */
-private val YEARS = listOf(
+internal val YEARS = listOf(
     Triple("Alle Jahre", null, null), Triple("Ab 2020", "2020-01-01", null), Triple("2010er", "2010-01-01", "2019-12-31"),
     Triple("2000er", "2000-01-01", "2009-12-31"), Triple("1990er", "1990-01-01", "1999-12-31"), Triple("Älter", null, "1989-12-31"),
 )
-private val RATINGS = listOf(0.0 to "Jede Bewertung", 6.0 to "★ ab 6", 7.0 to "★ ab 7", 8.0 to "★ ab 8")
+internal val RATINGS = listOf(0.0 to "Jede Bewertung", 6.0 to "★ ab 6", 7.0 to "★ ab 7", 8.0 to "★ ab 8")
 private val SORTS = listOf("popularity" to "Beliebt", "new" to "Neueste", "rating" to "Beste Bewertung")
 
 /** Zustand der Suche, bleibt beim Wechsel zur Detailseite erhalten. */
