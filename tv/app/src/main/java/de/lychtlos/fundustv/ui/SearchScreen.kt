@@ -244,7 +244,7 @@ private fun <T> ChipRow(
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
         items(options, key = { it.second }) { (v, label) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FilterChip(selected = selected?.invoke(v) ?: (v == current), onClick = { onPick(v) }) { Text(label, fontSize = 14.sp) }
+                FChip(selected = selected?.invoke(v) ?: (v == current), onClick = { onPick(v) }) { Text(label, fontSize = 14.sp) }
                 if (v in gapAfter) Box(Modifier.width(18.dp))
             }
         }
@@ -254,5 +254,5 @@ private fun <T> ChipRow(
 
 @Composable
 private fun ChipToggle(label: String, on: Boolean, onClick: () -> Unit) {
-    FilterChip(selected = on, onClick = onClick) { Text(label, fontSize = 14.sp) }
+    FChip(selected = on, onClick = onClick) { Text(label, fontSize = 14.sp) }
 }

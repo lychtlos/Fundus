@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(C.bg)) {
                     // Seitenwechsel: neue Seite gleitet leicht herein und blendet ein, die alte bleibt darunter stehen
                     // (kein Durchscheinen des dunklen Hintergrunds). Vorwärts von rechts, zurück von links.
+                    de.lychtlos.fundustv.ui.Shell(app, rail = app.screen != Screen.Login) {
                     androidx.compose.animation.AnimatedContent(
                         targetState = app.screen to app.stack.size,
                         transitionSpec = {
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
                                 is Screen.Person -> androidx.compose.runtime.key("p" + s.id, d) { de.lychtlos.fundustv.ui.PersonScreen(app, s) }
                             }
                         }
+                    }
                     }
                     var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!restored) }
                     if (splash) Splash(ready = app.ready) { splash = false }

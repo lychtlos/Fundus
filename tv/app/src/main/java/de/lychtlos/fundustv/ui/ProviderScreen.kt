@@ -143,11 +143,11 @@ fun ProviderScreen(app: AppState, p: Screen.Provider) {
                         Text(p.name, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = C.ink)
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 8.dp, end = 48.dp)) {
-                        items(listOf("serie" to "Serien", "film" to "Filme")) { (v, l) -> FilterChip(selected = kind == v, onClick = { kind = v }) { Text(l, fontSize = 14.sp) } }
+                        items(listOf("serie" to "Serien", "film" to "Filme")) { (v, l) -> FChip(selected = kind == v, onClick = { kind = v }) { Text(l, fontSize = 14.sp) } }
                         item { Spacer(Modifier.width(14.dp)) }
-                        items(YEARS.indices.toList()) { i -> FilterChip(selected = years == i, onClick = { years = i }) { Text(YEARS[i].first, fontSize = 14.sp) } }
+                        items(YEARS.indices.toList()) { i -> FChip(selected = years == i, onClick = { years = i }) { Text(YEARS[i].first, fontSize = 14.sp) } }
                         item { Spacer(Modifier.width(14.dp)) }
-                        items(RATINGS) { (v, l) -> FilterChip(selected = rating == v, onClick = { rating = v }) { Text(l, fontSize = 14.sp) } }
+                        items(RATINGS) { (v, l) -> FChip(selected = rating == v, onClick = { rating = v }) { Text(l, fontSize = 14.sp) } }
                     }
                 }
             },

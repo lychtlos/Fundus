@@ -102,7 +102,7 @@ fun SettingsScreen(app: AppState) {
                     val check: (@Composable () -> Unit)? = if (sel) {
                         { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) }
                     } else null
-                    FilterChip(
+                    FChip(
                         selected = sel,
                         onClick = { app.toggleProvider(p.id) },
                         modifier = if (app.user == null && !Auth.configured && i == 0) Modifier.focusRequester(first) else Modifier,
@@ -127,7 +127,7 @@ fun SettingsScreen(app: AppState) {
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                     listOf(0.75f to "Klein", 0.85f to "Mittel", 0.95f to "Groß", 1f to "Sehr groß").forEach { (v, l) ->
-                        androidx.tv.material3.FilterChip(selected = kotlin.math.abs(app.uiScale - v) < 0.01f, onClick = { app.setScale(v) }) { Text(l, fontSize = 15.sp) }
+                        FChip(selected = kotlin.math.abs(app.uiScale - v) < 0.01f, onClick = { app.setScale(v) }) { Text(l, fontSize = 15.sp) }
                     }
                 }
             }

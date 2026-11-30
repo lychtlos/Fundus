@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,52 +61,56 @@ class Memories {
     val search = SearchMemory()
 }
 
-/** Hauptbildschirm: Menü links (wie die Leiste der Smartphone-App), Inhalt rechts. */
+/** Rahmen für alle Seiten: Menü links (immer erreichbar), Inhalt rechts. */
 @Composable
-fun MainScreen(app: AppState, mem: Memories) {
+fun Shell(app: AppState, rail: Boolean, content: @Composable () -> Unit) {
     // Menü liegt über dem Inhalt: beim Aufklappen wird der Inhalt nicht neu angeordnet (flüssiger)
     val railReq = remember { androidx.compose.ui.focus.FocusRequester() }
     Box(Modifier.fillMaxSize().background(C.bg)) {
         // Inhalt: Hoch/Runter verlassen den Inhalt nie (kein Sprung ins Menü), Links am Rand öffnet das Menü
         Box(
-            Modifier.fillMaxSize().padding(start = 84.dp)
+            Modifier.fillMaxSize().padding(start = if (rail) 84.dp else 0.dp)
                 .focusProperties {
                     exit = { d ->
                         when (d) {
-                            androidx.compose.ui.focus.FocusDirection.Left -> railReq
+                            androidx.compose.ui.focus.FocusDirection.Left -> if (rail) railReq else androidx.compose.ui.focus.FocusRequester.Default
                             androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down -> androidx.compose.ui.focus.FocusRequester.Cancel
                             else -> androidx.compose.ui.focus.FocusRequester.Default
                         }
                     }
                 }
                 .focusGroup(),
-        ) {
-            // Menüwechsel: neue Seite steigt leicht auf und blendet ein, die alte bleibt darunter (kein Flackern)
-            androidx.compose.animation.AnimatedContent(
-                targetState = app.tab,
-                transitionSpec = {
-                    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
-                    val down = targetState.ordinal > initialState.ordinal
-                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, easing = ease)) +
-                        androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300, easing = ease)) { h -> if (down) h / 28 else -h / 28 })
-                        .togetherWith(androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished)
-                        .apply { targetContentZIndex = 1f }
-                },
-                label = "tab",
-            ) { t ->
-                Box(Modifier.fillMaxSize().background(C.bg)) {
-                    when (t) {
-                        Tab.Discover -> DiscoverScreen(app, mem.discover)
-                        Tab.Search -> SearchScreen(app, mem.search)
-                        Tab.Watch -> WatchScreen(app, mem.watch)
-                        Tab.News -> NewsScreen(app)
-                        Tab.Follow -> FollowScreen(app)
-                        Tab.Settings -> SettingsScreen(app)
-                    }
-                }
+        ) { content() }
+        if (rail) Rail(app, railReq)
+    }
+}
+
+/** Hauptbildschirm: Inhalt des gewählten Menüpunkts. */
+@Composable
+fun MainScreen(app: AppState, mem: Memories) {
+    // Menüwechsel: neue Seite steigt leicht auf und blendet ein, die alte bleibt darunter (kein Flackern)
+    androidx.compose.animation.AnimatedContent(
+        targetState = app.tab,
+        transitionSpec = {
+            val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+            val down = targetState.ordinal > initialState.ordinal
+            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, easing = ease)) +
+                androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300, easing = ease)) { h -> if (down) h / 28 else -h / 28 })
+                .togetherWith(androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished)
+                .apply { targetContentZIndex = 1f }
+        },
+        label = "tab",
+    ) { t ->
+        Box(Modifier.fillMaxSize().background(C.bg)) {
+            when (t) {
+                Tab.Discover -> DiscoverScreen(app, mem.discover)
+                Tab.Search -> SearchScreen(app, mem.search)
+                Tab.Watch -> WatchScreen(app, mem.watch)
+                Tab.News -> NewsScreen(app)
+                Tab.Follow -> FollowScreen(app)
+                Tab.Settings -> SettingsScreen(app)
             }
         }
-        Rail(app, railReq)
     }
 }
 
@@ -137,23 +142,33 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
         Spacer(Modifier.height(10.dp))
         val main = listOf(Tab.Discover, Tab.Search, Tab.Watch, Tab.News, Tab.Follow)
         main.forEach { t -> RailItem(app, t, open, count(app, t), req = if (app.tab == t) railReq else null) }
-        // eigene Dienste: kleine Logos, zwei pro Reihe; Klick öffnet den Katalog des Dienstes
-        val mine = app.providers.mapNotNull { id -> app.allProviders.firstOrNull { it.id == id } }
-        if (mine.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            val sz by animateDpAsState(if (open) 44.dp else 24.dp, androidx.compose.animation.core.tween(220), label = "logo")
-            Column(Modifier.padding(start = if (open) 12.dp else 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                mine.chunked(2).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { p -> ProviderDot(app, p, sz) }
-                    }
+        // eigene Dienste: Logos, zwei pro Reihe über die ganze Breite; Varianten („with Ads“) nur einmal.
+        // Klick öffnet den Katalog des Dienstes. Bereich scrollt, wenn der Platz nicht reicht.
+        val mine = remember(app.providers, app.allProviders) {
+            app.providers.mapNotNull { id -> app.allProviders.firstOrNull { it.id == id } }
+                .groupBy { providerKey(it.name) }.values.map { g -> g.minBy { it.name.length } }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val gap = 8.dp
+            val sz = (w - 28.dp - gap) / 2
+            mine.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    pair.forEach { p -> ProviderDot(app, p, sz) }
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
         RailItem(app, Tab.Settings, open, null, label = app.user?.name?.ifEmpty { null } ?: Tab.Settings.label, req = if (app.tab == Tab.Settings) railReq else null)
     }
 }
+
+/** „Netflix Standard with Ads“ → „netflix“, „Amazon Prime Video with Ads“ → „amazonprimevideo“ */
+private fun providerKey(n: String) = n.lowercase()
+    .replace(Regex("\\b(standard|basic)?\\s*with ads\\b|\\bmit werbung\\b|\\bamazon channel\\b"), "")
+    .replace(Regex("[^a-z0-9+]"), "")
 
 private fun count(app: AppState, t: Tab): Int? = when (t) {
     Tab.Watch -> app.fundus.watchlist().size.takeIf { it > 0 }
@@ -165,7 +180,7 @@ private fun count(app: AppState, t: Tab): Int? = when (t) {
 private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: String = t.label, req: androidx.compose.ui.focus.FocusRequester? = null) {
     val sel = app.tab == t
     Surface(
-        onClick = { app.open(t) },
+        onClick = { app.toTab(t) },
         modifier = Modifier.fillMaxWidth().height(52.dp).let { if (req != null) it.focusRequester(req) else it },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
@@ -197,9 +212,9 @@ private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz
     Surface(
         onClick = { app.go(de.lychtlos.fundustv.Screen.Provider(p.id, p.name, p.logo)) },
         modifier = Modifier.size(sz),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(sz / 4)),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(sz / 6)),
         colors = ClickableSurfaceDefaults.colors(containerColor = C.surface, focusedContainerColor = C.ink),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
     ) {
         if (p.logo != null) coil.compose.AsyncImage(p.logo, p.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(p.name.take(1), fontSize = 12.sp, fontWeight = FontWeight.Bold) }

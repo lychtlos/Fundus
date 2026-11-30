@@ -80,6 +80,8 @@ class AppState(ctx: Context) {
         stack.removeAt(stack.lastIndex); return true
     }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Tab.Discover }
+    /** Menüpunkt aus jeder Seite heraus: Unterseiten schließen, Bereich öffnen */
+    fun toTab(t: Tab) { while (stack.size > 1) stack.removeAt(stack.lastIndex); open(t) }
     fun open(t: Tab) {
         tab = t
         if (t == Tab.News || t == Tab.Follow) loadReleases()

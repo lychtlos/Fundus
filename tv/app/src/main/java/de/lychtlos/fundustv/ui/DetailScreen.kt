@@ -394,7 +394,7 @@ private fun Episodes(t: Title, seasons: List<Pair<Int, Int>>, last: Int, cert: S
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 6.dp, end = 56.dp, top = 6.dp, bottom = 6.dp)) {
             items(seasons, key = { it.first }) { (n, c) ->
-                androidx.tv.material3.FilterChip(selected = sn == n, onClick = { sn = n }) { Text((if (n == 0) "Specials" else "Staffel $n") + "  $c", fontSize = 14.sp) }
+                FChip(selected = sn == n, onClick = { sn = n }) { Text((if (n == 0) "Specials" else "Staffel $n") + "  $c", fontSize = 14.sp) }
             }
         }
         val L = eps

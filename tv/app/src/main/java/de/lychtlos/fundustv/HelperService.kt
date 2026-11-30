@@ -53,48 +53,68 @@ class HelperService : AccessibilityService() {
     }
     private fun tivi(): AccessibilityNodeInfo? = rootInActiveWindow?.takeIf { it.packageName?.toString() == Helper.TIVIMATE }
 
-    /** 1. Suchergebnis der Serie anwählen (Name enthält den Titel, nicht das Suchfeld) */
+    private fun findAll(x: AccessibilityNodeInfo?, out: MutableList<AccessibilityNodeInfo>, d: Int = 0, pred: (AccessibilityNodeInfo) -> Boolean) {
+        if (x == null || d > 30) return
+        if (pred(x)) out.add(x)
+        for (i in 0 until x.childCount) findAll(x.getChild(i), out, d + 1, pred)
+    }
+    /** sichtbare Beschriftungen (für das Protokoll, zur Fehlersuche) */
+    private fun labels(root: AccessibilityNodeInfo, max: Int = 14): String {
+        val l = mutableListOf<AccessibilityNodeInfo>()
+        findAll(root, l) { it.isVisibleToUser && label(it).isNotEmpty() }
+        return l.map { label(it).replace('\n', ' ').take(28) }.distinct().take(max).joinToString(" | ")
+    }
+    private fun key(a: Int) = performGlobalAction(a)
+
+    /** 1. Suchergebnis der Serie anwählen (Name enthält den Titel; nicht Suchfeld, Suchverlauf bevorzugt meiden) */
     private fun pickResult(p: Pick, n: Int) {
         if (pick !== p) return
         val root = tivi() ?: return run { Helper.log("Folge: TiviMate nicht mehr vorne"); pick = null }
         val want = norm(p.title)
-        val hit = find(root) { x -> !x.isEditable && x.isVisibleToUser && norm(label(x)).let { it.isNotEmpty() && (it == want || it.contains(want)) } }
-        if (hit != null && clickUp(hit)) { Helper.log("Serie „${label(hit).take(40)}“ geöffnet"); main.postDelayed({ pickSeason(p, 0) }, 2200L); return }
+        val hits = mutableListOf<AccessibilityNodeInfo>()
+        findAll(root, hits) { x -> !x.isEditable && x.isVisibleToUser && norm(label(x)).let { it.isNotEmpty() && it.contains(want) } }
+        val hit = hits.firstOrNull { !label(it).equals(p.title, true) } ?: hits.firstOrNull()
+        if (hit != null && clickUp(hit)) { Helper.log("Serie „${label(hit).take(40)}“ geöffnet"); main.postDelayed({ pickRows(p, 0) }, 2500L); return }
         if (n < 6) { main.postDelayed({ pickResult(p, n + 1) }, 800L); return }
-        // Ausweichweg: Tastatur zu, erstes Ergebnis wählen
-        Helper.log("Serie nicht per Text gefunden → erstes Ergebnis")
-        performGlobalAction(GLOBAL_ACTION_BACK)
-        main.postDelayed({ if (pick === p) performGlobalAction(GLOBAL_ACTION_DPAD_DOWN) }, 600L)
-        main.postDelayed({ if (pick === p) performGlobalAction(GLOBAL_ACTION_DPAD_CENTER) }, 1000L)
-        main.postDelayed({ pickSeason(p, 0) }, 3000L)
+        Helper.log("Serie nicht per Text gefunden. Sichtbar: ${labels(root)}")
+        Helper.log("→ erstes Ergebnis per Taste")
+        key(GLOBAL_ACTION_BACK)
+        main.postDelayed({ if (pick === p) key(GLOBAL_ACTION_DPAD_DOWN) }, 600L)
+        main.postDelayed({ if (pick === p) key(GLOBAL_ACTION_DPAD_CENTER) }, 1000L)
+        main.postDelayed({ pickRows(p, 0) }, 3500L)
     }
 
-    /** 2. Staffel wählen (Reiter „Staffel N“ / „Season N“ / „S N“); fehlt er, ist nur eine Staffel da */
-    private fun pickSeason(p: Pick, n: Int) {
+    /**
+     * 2./3. Serienseite in TiviMate: oben die Knöpfe (Abspielen …), darunter je Staffel eine Reihe
+     * („Staffel 1“, „Staffel 2“ …), Folgen nach rechts. Also: N× runter (Staffel N), (E−1)× rechts, OK.
+     */
+    private fun pickRows(p: Pick, n: Int) {
         if (pick !== p) return
         val root = tivi() ?: return run { Helper.log("Folge: TiviMate nicht mehr vorne"); pick = null }
-        val re = Regex("^(staffel|season|s)\\s*0*${p.ep.season}$", RegexOption.IGNORE_CASE)
-        val hit = find(root) { x -> x.isVisibleToUser && re.matches(label(x)) }
-        if (hit != null) { clickUp(hit); Helper.log("Staffel ${p.ep.season} gewählt"); main.postDelayed({ pickEpisode(p, 0) }, 1500L); return }
-        if (n < 3) { main.postDelayed({ pickSeason(p, n + 1) }, 700L); return }
-        Helper.log("Kein Staffel-Reiter gefunden – weiter mit Folge")
-        pickEpisode(p, 0)
-    }
-
-    /** 3. Folge wählen: über den Namen, sonst über die Nummer (E3, Folge 3, Episode 3, „3.“) */
-    private fun pickEpisode(p: Pick, n: Int) {
-        if (pick !== p) return
-        val root = tivi() ?: return run { Helper.log("Folge: TiviMate nicht mehr vorne"); pick = null }
-        val e = p.ep.episode
-        val name = norm(p.ep.name)
-        val num = Regex("(^|\\b)(e|ep|folge|episode)\\s*0*$e\\b|^0*$e[.:]\\s|s0*${p.ep.season}\\s*e0*$e\\b", RegexOption.IGNORE_CASE)
-        val hit = (if (name.length >= 4) find(root) { x -> x.isVisibleToUser && norm(label(x)).let { it.length >= 4 && (it.contains(name) || name.contains(it) && it.length >= name.length / 2) } } else null)
-            ?: find(root) { x -> x.isVisibleToUser && num.containsMatchIn(label(x)) }
-        if (hit != null) { clickUp(hit); pick = null; Helper.log("Folge ${p.ep.episode} gestartet: „${label(hit).take(40)}“"); Helper.note = "S${p.ep.season} E${p.ep.episode} gestartet"; return }
-        if (n < 4) { main.postDelayed({ pickEpisode(p, n + 1) }, 800L); return }
-        pick = null
-        Helper.log("Folge ${p.ep.episode} nicht gefunden – Serie ist offen")
-        Helper.note = "Folge nicht gefunden, Serie in TiviMate geöffnet"
+        val rowRe = Regex("^(staffel|season)\\s*\\d+$|^specials$", RegexOption.IGNORE_CASE)
+        val rows = mutableListOf<AccessibilityNodeInfo>()
+        findAll(root, rows) { x -> x.isVisibleToUser && rowRe.matches(label(x)) }
+        if (rows.isEmpty() && n < 5) { main.postDelayed({ pickRows(p, n + 1) }, 700L); return }
+        if (rows.isEmpty()) Helper.log("Keine Staffel-Reihe erkannt, versuche trotzdem. Sichtbar: ${labels(root)}")
+        // gibt es eine Reihe „Staffel 0“/„Specials“ vor Staffel 1, ist ein Schritt mehr nötig
+        val zero = rows.any { label(it).let { l -> l.equals("specials", true) || Regex("\\D0+$").containsMatchIn(l) } }
+        val downs = p.ep.season + if (zero) 1 else 0
+        val rights = (p.ep.episode - 1).coerceAtLeast(0)
+        Helper.log("Serienseite: ${downs}× runter, ${rights}× rechts, OK")
+        var t = 0L
+        repeat(downs) { t += 450L; main.postDelayed({ if (pick === p) key(GLOBAL_ACTION_DPAD_DOWN) }, t) }
+        t += 300L
+        repeat(rights) { t += 280L; main.postDelayed({ if (pick === p) key(GLOBAL_ACTION_DPAD_RIGHT) }, t) }
+        t += 600L
+        main.postDelayed({
+            if (pick !== p) return@postDelayed
+            val f = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            Helper.log("Fokus vor OK: ${f?.let { label(it).take(40).ifEmpty { it.className?.toString()?.substringAfterLast('.') } } ?: "–"}")
+            key(GLOBAL_ACTION_DPAD_CENTER)
+            pick = null
+            Helper.log("S${p.ep.season} E${p.ep.episode} gestartet")
+            Helper.note = "S${p.ep.season} E${p.ep.episode} gestartet"
+        }, t)
     }
 
     override fun onServiceConnected() {
