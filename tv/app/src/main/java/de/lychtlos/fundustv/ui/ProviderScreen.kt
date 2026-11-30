@@ -99,8 +99,17 @@ fun ProviderScreen(app: AppState, p: Screen.Provider) {
             runCatching { Tmdb.discover(type, prov, free, sort = sort, minVotes = minVotes, extra = base + extra) }.getOrDefault(emptyList()).filter(ok)
 
         val out = mutableListOf<Shelf>()
-        // 1. aktuell beliebt
-        disc().takeIf { it.isNotEmpty() }?.let { out += Shelf("pv-pop", "Aktuell beliebt", it, kind, "bei ${p.name}") }
+        // 1. aktuell beliebt: JustWatch-Trend für diesen Dienst in Deutschland (TMDB-Popularität ist weltweit
+        //    und hebt alte Dauerbrenner wie „Friends“ nach oben); nur wenn JustWatch nicht antwortet, TMDB
+        val yFrom = y.second?.take(4) ?: ""; val yTo = y.third?.take(4) ?: "9999"
+        val jw = runCatching { Tmdb.jwPopular(p.id, kind) }.getOrDefault(emptyList())
+        val pop = if (jw.isNotEmpty()) coroutineScope {
+            val gate = Semaphore(6)
+            jw.map { id -> async { gate.withPermit { Tmdb.byId(kind, id) } } }.awaitAll().filterNotNull()
+                .filter { ok(it) && it.year >= yFrom && it.year <= yTo && (rating <= 0 || (it.rating ?: 0.0) >= rating) }
+        } else emptyList()
+        if (pop.isNotEmpty()) out += Shelf("pv-pop", "Aktuell beliebt", pop, kind, "bei ${p.name} · JustWatch-Trend")
+        else disc().takeIf { it.isNotEmpty() }?.let { out += Shelf("pv-pop", "Aktuell beliebt", it, kind, "bei ${p.name}") }
         shelves = out.toList()
 
         // 2. für Dich: KI-Tipps, die hier verfügbar sind, dann Lieblingsgenres
