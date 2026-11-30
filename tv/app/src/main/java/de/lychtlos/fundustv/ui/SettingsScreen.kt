@@ -52,7 +52,8 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(app: AppState) {
     val ctx = LocalContext.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val may = LocalMayFocus.current
+    LaunchedEffect(Unit) { if (may()) runCatching { first.requestFocus() } }
     val mine = app.providers.toSet()
     // eigene Dienste zuerst, dann installierte, dann die wichtigsten übrigen
     val list = remember(app.allProviders, mine) {

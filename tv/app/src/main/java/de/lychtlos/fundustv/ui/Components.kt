@@ -47,6 +47,9 @@ import coil.compose.AsyncImage
 import de.lychtlos.fundustv.Shelf
 import de.lychtlos.fundustv.data.Title
 
+/** false, solange die Hauptseite unter einer Unterseite liegt: dann darf sie den Fokus nicht an sich ziehen */
+val LocalMayFocus = androidx.compose.runtime.staticCompositionLocalOf<() -> Boolean> { { true } }
+
 object C {
     val bg = Color(0xFF0E1412)
     val surface = Color(0xFF16201C)
@@ -187,7 +190,8 @@ fun ShelfRow(
                     else -> null
                 }
                 if (restoreKey == key) {
-                    LaunchedEffect(key) { runCatching { fr.requestFocus() } }
+                    val may = LocalMayFocus.current
+                    LaunchedEffect(key) { if (may()) runCatching { fr.requestFocus() } }
                 }
                 PosterCard(
                     t = t,

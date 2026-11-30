@@ -158,7 +158,8 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
         busy = false
         try { mem.grid.scrollToItem(0) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
     }
-    LaunchedEffect(Unit) { if (mem.results.isEmpty() && q.isEmpty()) runCatching { field.requestFocus() } }
+    val may = LocalMayFocus.current
+    LaunchedEffect(Unit) { if (mem.results.isEmpty() && q.isEmpty() && may()) runCatching { field.requestFocus() } }
 
     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
     // Suchfeld fest oben (nicht in der Liste: dort verlor es auf dem TV Fokus und Tastatur)

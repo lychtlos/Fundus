@@ -86,32 +86,7 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(C.bg)) {
                     // Seitenwechsel: neue Seite gleitet leicht herein und blendet ein, die alte bleibt darunter stehen
                     // (kein Durchscheinen des dunklen Hintergrunds). Vorwärts von rechts, zurück von links.
-                    de.lychtlos.fundustv.ui.Shell(app, rail = app.screen != Screen.Login) {
-                    androidx.compose.animation.AnimatedContent(
-                        targetState = app.screen to app.stack.size,
-                        transitionSpec = {
-                            val fwd = targetState.second >= initialState.second
-                            val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
-                            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(280, easing = ease)) +
-                                androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(320, easing = ease)) { w -> if (fwd) w / 14 else -w / 14 } +
-                                androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(320, easing = ease), initialScale = if (fwd) 0.985f else 1.01f))
-                                .togetherWith(androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished)
-                                .apply { targetContentZIndex = targetState.second.toFloat() + if (fwd) 1f else 0f }
-                        },
-                        contentKey = { (s, d) -> when (s) { is Screen.Detail -> "d" + s.title.k + d; is Screen.Provider -> "pv" + s.id + d; is Screen.Person -> "p" + s.id + d; else -> s.toString() } },
-                        label = "screen",
-                    ) { (s, d) ->
-                        Box(Modifier.fillMaxSize().background(C.bg)) {
-                            when (s) {
-                                Screen.Main -> MainScreen(app, mems)
-                                Screen.Login -> LoginScreen(app)
-                                is Screen.Detail -> androidx.compose.runtime.key(s.title.k, d) { DetailScreen(app, s.title) }
-                                is Screen.Provider -> androidx.compose.runtime.key("pv" + s.id, d) { de.lychtlos.fundustv.ui.ProviderScreen(app, s) }
-                                is Screen.Person -> androidx.compose.runtime.key("p" + s.id, d) { de.lychtlos.fundustv.ui.PersonScreen(app, s) }
-                            }
-                        }
-                    }
-                    }
+                    de.lychtlos.fundustv.ui.Shell(app, mems)
                     var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!restored) }
                     if (splash) Splash(ready = app.ready) { splash = false }
                     val msg = app.toast

@@ -40,6 +40,10 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.verticalScroll
@@ -65,31 +69,95 @@ class Memories {
     val search = SearchMemory()
 }
 
-/** Rahmen für alle Seiten: Menü links (immer erreichbar), Inhalt rechts. */
+/**
+ * Rahmen für alle Seiten: Menü links (immer erreichbar), rechts die Hauptseite und darüber die Unterseiten.
+ * Die Hauptseite bleibt beim Öffnen einer Unterseite bestehen (nichts wird neu aufgebaut): Unterseiten
+ * gleiten darüber und beim Zurück wieder weg, die Hauptseite ist sofort da, mit derselben Position.
+ */
 @Composable
-fun Shell(app: AppState, rail: Boolean, content: @Composable () -> Unit) {
-    // Menü liegt über dem Inhalt: beim Aufklappen wird der Inhalt nicht neu angeordnet (flüssiger)
-    val railReq = remember { androidx.compose.ui.focus.FocusRequester() }
-    val contentReq = remember { androidx.compose.ui.focus.FocusRequester() }
+fun Shell(app: AppState, mem: Memories) {
+    val rail = app.screen != de.lychtlos.fundustv.Screen.Login
+    val railReq = remember { FocusRequester() }
+    val baseReq = remember { FocusRequester() }
+    val overReq = remember { FocusRequester() }
+    val overlay = app.stack.size > 1
+    var railFocused by remember { mutableStateOf(false) }
+    val Cancel = FocusRequester.Cancel
+    val enterContent: () -> Unit = { runCatching { if (app.stack.size > 1) overReq.requestFocus() else baseReq.requestFocus() } }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        app.onLeaveBase = { runCatching { baseReq.saveFocusedChild() } }
+        onDispose { app.onLeaveBase = null }
+    }
+    // zurück auf der Hauptseite: Fokus an die alte Stelle (außer das Menü hat ihn)
+    LaunchedEffect(overlay) { if (!overlay && !railFocused) runCatching { baseReq.requestFocus() } }
+    // Hauptseite unter einer fertig eingeblendeten Unterseite nicht zeichnen (spart GPU-Arbeit)
+    var covered by remember { mutableStateOf(false) }
+    LaunchedEffect(overlay) { if (overlay) { kotlinx.coroutines.delay(420); covered = true } else covered = false }
+
     Box(Modifier.fillMaxSize().background(C.bg)) {
-        // Inhalt: Hoch/Runter verlassen den Inhalt nie (kein Sprung ins Menü), Links am Rand öffnet das Menü
-        Box(
-            Modifier.fillMaxSize().padding(start = if (rail) 84.dp else 0.dp)
-                .focusRequester(contentReq)
-                .focusProperties {
-                    // zurück aus dem Menü: genau dort weiter, wo man den Inhalt verlassen hat
-                    enter = { if (contentReq.restoreFocusedChild()) androidx.compose.ui.focus.FocusRequester.Cancel else androidx.compose.ui.focus.FocusRequester.Default }
-                    exit = { d ->
-                        when (d) {
-                            androidx.compose.ui.focus.FocusDirection.Left -> if (rail) { contentReq.saveFocusedChild(); railReq } else androidx.compose.ui.focus.FocusRequester.Default
-                            androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down -> androidx.compose.ui.focus.FocusRequester.Cancel
-                            else -> androidx.compose.ui.focus.FocusRequester.Default
+        Box(Modifier.fillMaxSize().padding(start = if (rail) 84.dp else 0.dp)) {
+            // Hauptseite
+            Box(
+                Modifier.fillMaxSize()
+                    .drawWithContent { if (!covered) drawContent() }
+                    .focusRequester(baseReq)
+                    .focusProperties {
+                        enter = { if (app.stack.size > 1) Cancel else if (baseReq.restoreFocusedChild()) Cancel else FocusRequester.Default }
+                        exit = { d -> if (d == FocusDirection.Left && rail) { baseReq.saveFocusedChild(); railReq } else Cancel }
+                    }
+                    .focusGroup(),
+            ) { androidx.compose.runtime.CompositionLocalProvider(LocalMayFocus provides { app.stack.size == 1 }) { MainScreen(app, mem) } }
+
+            // Unterseiten: vorwärts gleitet die neue Seite von rechts herein, zurück gleitet die obere weg
+            Box(
+                Modifier.fillMaxSize()
+                    .focusRequester(overReq)
+                    .focusProperties {
+                        enter = { if (overReq.restoreFocusedChild()) Cancel else FocusRequester.Default }
+                        exit = { d -> if (d == FocusDirection.Left && rail) { overReq.saveFocusedChild(); railReq } else Cancel }
+                    }
+                    .focusGroup(),
+            ) {
+                val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                androidx.compose.animation.AnimatedContent(
+                    targetState = if (overlay) app.screen to app.stack.size else null,
+                    transitionSpec = {
+                        val from = initialState?.second ?: 1
+                        val to = targetState?.second ?: 1
+                        val inT = androidx.compose.animation.core.tween<Float>(260, easing = ease)
+                        val inS = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(300, easing = ease)
+                        val outT = androidx.compose.animation.core.tween<Float>(200, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                        val outS = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(240, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                        if (to > from) {
+                            (androidx.compose.animation.fadeIn(inT) + androidx.compose.animation.slideInHorizontally(inS) { w -> w / 12 })
+                                .togetherWith(androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished)
+                                .apply { targetContentZIndex = to.toFloat() }
+                        } else {
+                            androidx.compose.animation.EnterTransition.None
+                                .togetherWith(androidx.compose.animation.fadeOut(outT) + androidx.compose.animation.slideOutHorizontally(outS) { w -> w / 12 })
+                                .apply { targetContentZIndex = -to.toFloat() }
+                        }
+                    },
+                    contentKey = { st -> st?.let { (s, d) -> when (s) { is de.lychtlos.fundustv.Screen.Detail -> "d" + s.title.k + d; is de.lychtlos.fundustv.Screen.Provider -> "pv" + s.id + d; is de.lychtlos.fundustv.Screen.Person -> "p" + s.id + d; else -> s.toString() + d } } ?: "none" },
+                    label = "screen",
+                ) { st ->
+                    if (st != null) {
+                        val (s, d) = st
+                        Box(Modifier.fillMaxSize().background(C.bg)) {
+                            when (s) {
+                                de.lychtlos.fundustv.Screen.Main -> Unit
+                                de.lychtlos.fundustv.Screen.Login -> LoginScreen(app)
+                                is de.lychtlos.fundustv.Screen.Detail -> androidx.compose.runtime.key(s.title.k, d) { DetailScreen(app, s.title) }
+                                is de.lychtlos.fundustv.Screen.Provider -> androidx.compose.runtime.key("pv" + s.id, d) { ProviderScreen(app, s) }
+                                is de.lychtlos.fundustv.Screen.Person -> androidx.compose.runtime.key("p" + s.id, d) { PersonScreen(app, s) }
+                            }
                         }
                     }
                 }
-                .focusGroup(),
-        ) { content() }
-        if (rail) Rail(app, railReq, contentReq)
+            }
+        }
+        if (rail) Rail(app, railReq, { if (app.stack.size > 1) overReq else baseReq }, enterContent) { railFocused = it }
     }
 }
 
@@ -132,7 +200,7 @@ private fun iconOf(t: Tab): ImageVector = when (t) {
 }
 
 @Composable
-private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequester, contentReq: androidx.compose.ui.focus.FocusRequester) {
+private fun Rail(app: AppState, railReq: FocusRequester, contentReq: () -> FocusRequester, enterContent: () -> Unit, onFocus: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val w by animateDpAsState(if (open) 250.dp else 84.dp, androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "rail")
     Column(
@@ -140,12 +208,12 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
             .width(w)
             .fillMaxHeight()
             .background(if (open) Brush.horizontalGradient(listOf(C.surface, C.surface, C.surface.copy(alpha = 0.92f))) else Brush.horizontalGradient(listOf(C.bg, C.bg)))
-            .onFocusChanged { open = it.hasFocus }
+            .onFocusChanged { open = it.hasFocus; onFocus(it.hasFocus) }
             // Rechts (auch von den Dienst-Logos) führt zurück in den Inhalt; oben/unten bleibt im Menü
             .focusProperties {
                 exit = { d ->
                     when (d) {
-                        androidx.compose.ui.focus.FocusDirection.Right -> contentReq
+                        androidx.compose.ui.focus.FocusDirection.Right -> contentReq()
                         androidx.compose.ui.focus.FocusDirection.Left, androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down -> androidx.compose.ui.focus.FocusRequester.Cancel
                         else -> androidx.compose.ui.focus.FocusRequester.Default
                     }
@@ -160,7 +228,7 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
         }
         Spacer(Modifier.height(4.dp))
         val main = listOf(Tab.Discover, Tab.Search, Tab.Watch, Tab.News, Tab.Follow)
-        main.forEach { t -> RailItem(app, t, open, count(app, t), req = if (app.tab == t) railReq else null, contentReq = contentReq) }
+        main.forEach { t -> RailItem(app, t, open, count(app, t), req = if (app.tab == t) railReq else null, toContent = enterContent) }
         // eigene Dienste: Logos, zwei pro Reihe über die ganze Breite; Varianten („with Ads“) nur einmal.
         // Klick öffnet den Katalog des Dienstes. Bereich scrollt, wenn der Platz nicht reicht.
         val mine = remember(app.providers, app.allProviders) {
@@ -183,13 +251,13 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp).graphicsLayer { this.alpha = alpha }, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
                     mine.chunked(cols).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            row.forEachIndexed { i, p -> ProviderDot(app, p, sz.coerceAtLeast(20.dp), if (i == row.lastIndex) contentReq else null) }
+                            row.forEachIndexed { i, p -> ProviderDot(app, p, sz.coerceAtLeast(20.dp), if (i == row.lastIndex) enterContent else null) }
                         }
                     }
                 }
             }
         }
-        RailItem(app, Tab.Settings, open, null, label = app.user?.name?.ifEmpty { null } ?: Tab.Settings.label, req = if (app.tab == Tab.Settings) railReq else null, contentReq = contentReq)
+        RailItem(app, Tab.Settings, open, null, label = app.user?.name?.ifEmpty { null } ?: Tab.Settings.label, req = if (app.tab == Tab.Settings) railReq else null, toContent = enterContent)
     }
 }
 
@@ -199,10 +267,10 @@ private fun providerKey(n: String) = n.lowercase()
     .replace(Regex("[^a-z0-9+]"), "")
 
 /** Pfeil rechts auf einem Menüeintrag am rechten Rand: direkt zurück in den Inhalt */
-private fun Modifier.toContentOnRight(contentReq: androidx.compose.ui.focus.FocusRequester?): Modifier =
-    if (contentReq == null) this else onPreviewKeyEvent { e ->
+private fun Modifier.toContentOnRight(toContent: (() -> Unit)?): Modifier =
+    if (toContent == null) this else onPreviewKeyEvent { e ->
         if (e.key == androidx.compose.ui.input.key.Key.DirectionRight) {
-            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) runCatching { contentReq.requestFocus() }
+            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) toContent()
             true
         } else false
     }
@@ -214,11 +282,11 @@ private fun count(app: AppState, t: Tab): Int? = when (t) {
 }
 
 @Composable
-private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: String = t.label, req: androidx.compose.ui.focus.FocusRequester? = null, contentReq: androidx.compose.ui.focus.FocusRequester? = null) {
+private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: String = t.label, req: androidx.compose.ui.focus.FocusRequester? = null, toContent: (() -> Unit)? = null) {
     val sel = app.tab == t
     Surface(
         onClick = { app.toTab(t) },
-        modifier = Modifier.fillMaxWidth().height(46.dp).let { if (req != null) it.focusRequester(req) else it }.toContentOnRight(contentReq),
+        modifier = Modifier.fillMaxWidth().height(46.dp).let { if (req != null) it.focusRequester(req) else it }.toContentOnRight(toContent),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (sel) C.accent.copy(alpha = 0.16f) else Color.Transparent,
@@ -245,10 +313,10 @@ private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: Strin
 }
 
 @Composable
-private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz: androidx.compose.ui.unit.Dp, contentReq: androidx.compose.ui.focus.FocusRequester?) {
+private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz: androidx.compose.ui.unit.Dp, toContent: (() -> Unit)?) {
     Surface(
         onClick = { app.go(de.lychtlos.fundustv.Screen.Provider(p.id, p.name, p.logo)) },
-        modifier = Modifier.size(sz).toContentOnRight(contentReq),
+        modifier = Modifier.size(sz).toContentOnRight(toContent),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(sz / 6)),
         colors = ClickableSurfaceDefaults.colors(containerColor = C.surface, focusedContainerColor = C.ink),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.12f),

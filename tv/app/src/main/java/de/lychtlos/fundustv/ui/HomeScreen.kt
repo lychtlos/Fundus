@@ -142,8 +142,9 @@ fun Browse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Composa
     val all = groups.flatMap { it.shelves }
     HeroLoader(hs)
     val restore = mem.focusKey?.takeIf { fk -> all.any { s -> s.items.any { s.id + "|" + it.k == fk } } }
+    val may = LocalMayFocus.current
     LaunchedEffect(all.isNotEmpty(), restore, groups.firstOrNull()?.shelves?.firstOrNull()?.id) {
-        if (all.isNotEmpty() && restore == null) { delay(120); runCatching { firstFocus.requestFocus() } }
+        if (all.isNotEmpty() && restore == null && may()) { delay(120); runCatching { firstFocus.requestFocus() } }
     }
 
     Box(Modifier.fillMaxSize()) {

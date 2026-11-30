@@ -74,7 +74,9 @@ class AppState(ctx: Context) {
         get() = if (provVersion >= 0 && user != null) fundus.providers
         else prefs.getString("providers", "8,9,337")!!.split(",").mapNotNull { it.trim().toIntOrNull() }
 
-    fun go(s: Screen) { stack.add(s) }
+    /** wird aufgerufen, bevor die erste Unterseite über die Hauptseite gelegt wird (Fokus merken) */
+    var onLeaveBase: (() -> Unit)? = null
+    fun go(s: Screen) { if (stack.size == 1) onLeaveBase?.invoke(); stack.add(s) }
     fun back(): Boolean {
         if (stack.size <= 1) return false
         stack.removeAt(stack.lastIndex); return true

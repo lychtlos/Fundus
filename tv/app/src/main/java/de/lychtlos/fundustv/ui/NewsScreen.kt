@@ -52,7 +52,8 @@ import de.lychtlos.fundustv.data.Title
 fun NewsScreen(app: AppState) {
     val list = app.releases
     val first = remember { FocusRequester() }
-    LaunchedEffect(list != null) { if (!list.isNullOrEmpty()) runCatching { first.requestFocus() } }
+    val may = LocalMayFocus.current
+    LaunchedEffect(list != null) { if (!list.isNullOrEmpty() && may()) runCatching { first.requestFocus() } }
     val up = list.orEmpty().filter { it.upcoming }
     val past = list.orEmpty().filter { !it.upcoming }
     val nf = app.fundus.followList().size
@@ -80,7 +81,8 @@ fun FollowScreen(app: AppState) {
     val fol = app.fundus.followList()
     val rel = app.releases.orEmpty()
     val first = remember { FocusRequester() }
-    LaunchedEffect(fol.isNotEmpty()) { if (fol.isNotEmpty()) runCatching { first.requestFocus() } }
+    val may = LocalMayFocus.current
+    LaunchedEffect(fol.isNotEmpty()) { if (fol.isNotEmpty() && may()) runCatching { first.requestFocus() } }
     LazyColumn(
         Modifier.fillMaxSize().padding(start = 40.dp),
         contentPadding = PaddingValues(end = 56.dp, bottom = 56.dp),
