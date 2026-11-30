@@ -43,6 +43,7 @@ import de.lychtlos.fundustv.BuildConfig
 import de.lychtlos.fundustv.Screen
 import de.lychtlos.fundustv.data.Auth
 import de.lychtlos.fundustv.data.Launcher
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -129,6 +130,37 @@ fun SettingsScreen(app: AppState) {
                     listOf(0.75f to "Klein", 0.85f to "Mittel", 0.95f to "Groß", 1f to "Sehr groß").forEach { (v, l) ->
                         FChip(selected = kotlin.math.abs(app.uiScale - v) < 0.01f, onClick = { app.setScale(v) }) { Text(l, fontSize = 15.sp) }
                     }
+                }
+            }
+        }
+
+        item { Section("Update") }
+        item {
+            val U = de.lychtlos.fundustv.data.Updater
+            var latest by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+            var state by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            LaunchedEffect(Unit) { latest = U.latest() }
+            Column {
+                val l = latest
+                Text(
+                    "Installiert: Build ${U.current}" + when { l == null -> " · Prüfe …"; l > U.current -> " · Neu: Build $l"; else -> " · aktuell" },
+                    color = if (l != null && l > U.current) C.accent else C.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Text("Installiert die neueste Version direkt aus Fundus. So bleibt der Helfer erlaubt, ohne ADB-Befehl.", color = C.ink2, fontSize = 14.sp)
+                if (!U.mayInstall(ctx)) Text("Einmalig nötig: „Unbekannte Apps installieren“ für Fundus erlauben.", color = C.mark, fontSize = 14.sp)
+                state?.let { Text(it, color = C.ink2, fontSize = 14.sp) }
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = {
+                        if (!U.mayInstall(ctx)) { U.openInstallPermission(ctx); return@Button }
+                        state = "Lade …"
+                        scope.launch {
+                            val err = U.install(ctx) { p -> state = "Lade … $p %" }
+                            state = err ?: "Wird installiert – Fundus startet danach neu"
+                        }
+                    }) { Text(if (l != null && l > U.current) "Update installieren" else "Neueste Version installieren") }
+                    if (!U.mayInstall(ctx)) OutlinedButton(onClick = { U.openInstallPermission(ctx) }) { Text("Erlauben") }
                 }
             }
         }

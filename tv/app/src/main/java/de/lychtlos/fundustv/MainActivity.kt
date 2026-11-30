@@ -59,6 +59,13 @@ class MainActivity : ComponentActivity() {
         // nach Neustart durch das System: letzte Seite wiederherstellen, ohne Startbildschirm
         val restored = app.restoreLast()
 
+        // beim Start: auf neue Version hinweisen
+        lifecycleScope.launch {
+            delay(6000)
+            val l = de.lychtlos.fundustv.data.Updater.latest()
+            if (l != null && l > de.lychtlos.fundustv.data.Updater.current) app.say("Update verfügbar (Build $l): Einstellungen → Update")
+        }
+
         // solange die App sichtbar ist: alle 90 s prüfen, ob sich das Fundus-Konto geändert hat
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
