@@ -43,8 +43,12 @@ data class Details(
     val makers: List<String> = emptyList(),                    // Regie bzw. Idee
     val makersLabel: String = "",
     val nextEpisode: String = "",
+    val seasonList: List<Pair<Int, Int>> = emptyList(),      // (Staffel, Folgen), Specials am Ende
+    val lastSeason: Int = 1,
     val networks: List<String> = emptyList(),
 )
+
+data class Episode(val s: Int, val e: Int, val name: String, val overview: String, val english: Boolean, val runtime: Int, val rating: Double?, val date: String, val still: String?)
 
 data class Person(val name: String, val role: String, val photo: String?, val id: Int = 0)
 

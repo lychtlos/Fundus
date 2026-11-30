@@ -126,6 +126,24 @@ object Tmdb {
         Triple(info, list("tv", "serie"), list("movie", "film"))
     }
 
+    /** Folgen einer Staffel, deutsch; fehlende Inhaltsangaben englisch (markiert) */
+    suspend fun season(id: Int, n: Int): List<Episode> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val d = call("/tv/$id/season/$n", ttl = 24 * 3600 * 1000L)
+        val eps = d.optJSONArray("episodes")?.objects().orEmpty()
+        val en = if (eps.any { it.str("overview") == null }) runCatching { call("/tv/$id/season/$n", mapOf("language" to "en-US"), ttl = 24 * 3600 * 1000L) }.getOrNull() else null
+        val enOv = en?.optJSONArray("episodes")?.objects().orEmpty().associate { it.optInt("episode_number") to (it.str("overview") ?: "") }
+        eps.map { e ->
+            val de = e.str("overview")
+            val num = e.optInt("episode_number")
+            Episode(
+                s = e.optInt("season_number"), e = num, name = e.str("name") ?: "Folge $num",
+                overview = de ?: enOv[num].orEmpty(), english = de == null && !enOv[num].isNullOrEmpty(),
+                runtime = e.optInt("runtime"), rating = e.optDouble("vote_average").takeIf { !it.isNaN() && it > 0 && e.optInt("vote_count") >= 3 },
+                date = e.str("air_date") ?: "", still = img(e.str("still_path"), "w300"),
+            )
+        }
+    }
+
     suspend fun recommendations(t: Title): List<Title> {
         val d = call("/${t.type}/${t.id}/recommendations")
         return d.optJSONArray("results")?.objects()?.mapNotNull { parse(t.m, it) } ?: emptyList()
@@ -190,6 +208,9 @@ object Tmdb {
             cert = cert,
             status = status,
             seasons = d.optInt("number_of_seasons"),
+            seasonList = d.optJSONArray("seasons")?.objects().orEmpty().filter { it.optInt("episode_count") > 0 }
+                .map { it.optInt("season_number") to it.optInt("episode_count") }.sortedWith(compareBy({ it.first == 0 }, { it.first })),
+            lastSeason = d.optJSONObject("last_episode_to_air")?.optInt("season_number") ?: 1,
             episodes = d.optInt("number_of_episodes"),
             makers = makers.take(3),
             makersLabel = if (t.m == "film") "Regie" else "Idee",

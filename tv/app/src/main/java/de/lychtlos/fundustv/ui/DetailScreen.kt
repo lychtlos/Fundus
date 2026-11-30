@@ -250,6 +250,12 @@ fun DetailScreen(app: AppState, start: Title) {
                 }
             }
 
+            // Staffeln und Folgen
+            val sl = d?.seasonList.orEmpty()
+            if (t.m == "serie" && t.id > 0 && sl.isNotEmpty()) {
+                item { Episodes(t, sl, d?.lastSeason ?: 1, d?.cert.orEmpty()) }
+            }
+
             // Trailer
             val trailers = d?.trailers.orEmpty()
             if (trailers.isNotEmpty()) {
@@ -369,5 +375,64 @@ private fun ActionButton(icon: ImageVector, label: String, active: Boolean, modi
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value })
         Spacer(Modifier.width(8.dp))
         Text(label, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun Episodes(t: Title, seasons: List<Pair<Int, Int>>, last: Int, cert: String) {
+    var sn by remember(t.k) { mutableStateOf(seasons.firstOrNull { it.first == last }?.first ?: seasons.first().first) }
+    var eps by remember(t.k, sn) { mutableStateOf<List<de.lychtlos.fundustv.data.Episode>?>(null) }
+    LaunchedEffect(t.k, sn) { eps = try { Tmdb.season(t.id, sn) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+    val today = java.time.LocalDate.now().toString()
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)) {
+            Text("Staffeln & Folgen", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = C.ink)
+            if (cert.isNotEmpty()) Text("   FSK $cert", fontSize = 14.sp, color = C.ink2)
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 6.dp, end = 56.dp, top = 6.dp, bottom = 6.dp)) {
+            items(seasons, key = { it.first }) { (n, c) ->
+                androidx.tv.material3.FilterChip(selected = sn == n, onClick = { sn = n }) { Text((if (n == 0) "Specials" else "Staffel $n") + "  $c", fontSize = 14.sp) }
+            }
+        }
+        val L = eps
+        when {
+            L == null -> Text("Lädt …", color = C.ink2, fontSize = 14.sp, modifier = Modifier.padding(6.dp))
+            L.isEmpty() -> Text("Keine Folgen gefunden.", color = C.ink2, fontSize = 14.sp, modifier = Modifier.padding(6.dp))
+            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = 6.dp, end = 56.dp, top = 10.dp, bottom = 16.dp)) {
+                items(L, key = { "${it.s}-${it.e}" }) { e -> EpisodeCard(e, e.date.isNotEmpty() && e.date > today) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeCard(e: de.lychtlos.fundustv.data.Episode, future: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    androidx.tv.material3.Surface(
+        onClick = { open = !open },
+        modifier = Modifier.width(300.dp).graphicsLayer { alpha = if (future) 0.6f else 1f },
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(containerColor = C.surface, focusedContainerColor = C.surface2, contentColor = C.ink, focusedContentColor = C.ink),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+    ) {
+        Column {
+            Box(Modifier.fillMaxWidth().height(169.dp).background(C.surface2)) {
+                if (e.still != null) AsyncImage(e.still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Text("${e.e}", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = C.ink2, modifier = Modifier.align(Alignment.Center))
+            }
+            Column(Modifier.padding(12.dp)) {
+                Text("${e.e}. ${e.name}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val dt = e.date.split("-").let { if (it.size == 3) it[2] + "." + it[1] + "." + it[0] else "" }
+                Text(listOfNotNull(
+                    e.runtime.takeIf { it > 0 }?.let { "$it Min." },
+                    e.rating?.let { "★ " + String.format(java.util.Locale.GERMANY, "%.1f", it) },
+                    dt.ifEmpty { null }?.let { if (future) "ab $it" else it },
+                ).joinToString(" · "), fontSize = 12.sp, color = C.ink2)
+                if (e.overview.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(e.overview + if (e.english) " (englisch)" else "", fontSize = 13.sp, lineHeight = 18.sp, maxLines = if (open) 14 else 4, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
