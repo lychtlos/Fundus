@@ -149,15 +149,18 @@ private fun Rail(app: AppState, railReq: androidx.compose.ui.focus.FocusRequeste
                 .groupBy { providerKey(it.name) }.values.map { g -> g.minBy { it.name.length } }
         }
         Spacer(Modifier.height(10.dp))
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        // Größe so, dass alle Dienste ohne Scrollen in den freien Platz passen (höchstens 60 dp)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val gap = 8.dp
-            val sz = (w - 28.dp - gap) / 2
-            mine.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    pair.forEach { p -> ProviderDot(app, p, sz) }
+            val rows = (mine.size + 1) / 2
+            val byW = (w - 28.dp - gap) / 2
+            val byH = if (rows > 0) (maxHeight - 8.dp - gap * (rows - 1)) / rows else byW
+            val sz = minOf(byW, byH, 60.dp).coerceAtLeast(16.dp)
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
+                mine.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        pair.forEach { p -> ProviderDot(app, p, sz) }
+                    }
                 }
             }
         }
