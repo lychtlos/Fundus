@@ -44,6 +44,9 @@ import de.lychtlos.fundustv.Screen
 import de.lychtlos.fundustv.Shelf
 import de.lychtlos.fundustv.data.Details
 import de.lychtlos.fundustv.data.Title
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import de.lychtlos.fundustv.data.Tmdb
 import kotlinx.coroutines.delay
 
@@ -54,6 +57,9 @@ class HomeMemory {
     var focusKey: String? = null
     var hero: Title? = null
     var genre by mutableStateOf<String?>(null)
+    /** Merkliste: Dienst-Filter (Schlüssel, "-" = bei keinem Dienst) und Verfügbarkeit je Titel */
+    var prov by mutableStateOf<String?>(null)
+    val avail = androidx.compose.runtime.mutableStateMapOf<String, List<de.lychtlos.fundustv.data.Provider>>()
 }
 
 /** Genres eines Merklisten-Eintrags (TMDB-Serien-Doppelgenres aufgeteilt, wie in der Web-App) */
@@ -101,9 +107,34 @@ fun DiscoverScreen(app: AppState, mem: HomeMemory) {
 @Composable
 fun WatchScreen(app: AppState, mem: HomeMemory) {
     val wl0 = app.fundus.watchlist()
+    // Verfügbarkeit (Abo + kostenlos) aller gemerkten Titel im Hintergrund laden, max. 6 gleichzeitig
+    androidx.compose.runtime.LaunchedEffect(wl0.map { it.k }) {
+        val todo = wl0.filter { it.k !in mem.avail }
+        kotlinx.coroutines.coroutineScope {
+            val gate = kotlinx.coroutines.sync.Semaphore(6)
+            todo.map { t ->
+                async {
+                    gate.withPermit {
+                        runCatching { de.lychtlos.fundustv.data.Tmdb.availability(t) }.getOrNull()?.let { a ->
+                            mem.avail[t.k] = (a.flat + a.free).distinctBy { de.lychtlos.fundustv.data.providerKeyOf(it.name) }
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+    val pKey = { p: de.lychtlos.fundustv.data.Provider -> de.lychtlos.fundustv.data.providerKeyOf(p.name) }
+    val mineKeys = app.providers.mapNotNull { id -> app.allProviders.firstOrNull { it.id == id } }.map(pKey).toSet()
+    // Dienste mit Anzahl: (Schlüssel, Name, Anzahl), häufigste zuerst
+    val pCounts = wl0.flatMap { t -> mem.avail[t.k].orEmpty().map { pKey(it) to de.lychtlos.fundustv.data.providerBase(it.name) } }
+        .groupBy { it.first }.map { (k, l) -> Triple(k, l.minBy { it.second.length }.second, l.size) }
+        .sortedWith(compareByDescending<Triple<String, String, Int>> { it.third }.thenBy { it.second })
+    val noneN = wl0.count { mem.avail[it.k]?.isEmpty() == true }
+    if (mem.prov != null && mem.prov != "-" && pCounts.none { it.first == mem.prov }) mem.prov = null
+    val pOk = { t: Title -> when (val p = mem.prov) { null -> true; "-" -> mem.avail[t.k]?.isEmpty() == true; else -> mem.avail[t.k].orEmpty().any { pKey(it) == p } } }
     val counts = wl0.flatMap { itemGenres(app, it).distinct() }.groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
     if (mem.genre != null && counts.none { it.key == mem.genre }) mem.genre = null
-    val wl = mem.genre?.let { g -> wl0.filter { g in itemGenres(app, it) } } ?: wl0
+    val wl = (mem.genre?.let { g -> wl0.filter { g in itemGenres(app, it) } } ?: wl0).filter(pOk)
     val hasOrder = app.fundus.order.isNotEmpty()
     val groups = listOf("serie", "film").map { m ->
         Group(m, if (m == "serie") "Serien" else "Filme", listOfNotNull(
@@ -118,6 +149,16 @@ fun WatchScreen(app: AppState, mem: HomeMemory) {
                 if (counts.size > 1) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 48.dp)) {
                     item { FChip(selected = mem.genre == null, onClick = { mem.genre = null; mem.focusKey = null }) { Text("Alle Genres", fontSize = 14.sp) } }
                     items(counts.size) { i -> val (g, n) = counts[i]; FChip(selected = mem.genre == g, onClick = { mem.genre = g; mem.focusKey = null }) { Text("$g  $n", fontSize = 14.sp) } }
+                }
+                // Dienste: wo liegen wie viele gemerkte Titel? ✓ = abonniert
+                if (pCounts.isNotEmpty() || noneN > 0) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 48.dp)) {
+                    item { FChip(selected = mem.prov == null, onClick = { mem.prov = null; mem.focusKey = null }) { Text("Alle Dienste", fontSize = 14.sp) } }
+                    items(pCounts.size) { i ->
+                        val (k, name, n) = pCounts[i]
+                        FChip(selected = mem.prov == k, onClick = { mem.prov = k; mem.focusKey = null }) { Text((if (k in mineKeys) "✓ " else "") + "$name  $n", fontSize = 14.sp) }
+                    }
+                    if (noneN > 0) item { FChip(selected = mem.prov == "-", onClick = { mem.prov = "-"; mem.focusKey = null }) { Text("Bei keinem Dienst  $noneN", fontSize = 14.sp) } }
+                    if (mem.avail.size < wl0.size) item { Text("lädt …", fontSize = 13.sp, color = C.ink2, modifier = Modifier.padding(start = 6.dp, top = 10.dp)) }
                 }
             }
         },

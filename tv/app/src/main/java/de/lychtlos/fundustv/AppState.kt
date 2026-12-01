@@ -54,6 +54,8 @@ class AppState(ctx: Context) {
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var toast by mutableStateOf<String?>(null)
+    /** beim Start gefundenes Update (Build-Nummer) → Dialog auf dem Startbildschirm */
+    var update by mutableStateOf<Int?>(null)
     var allProviders by mutableStateOf<List<Provider>>(emptyList())
     private var provVersion by mutableStateOf(0)
 

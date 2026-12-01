@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             delay(6000)
             val l = de.lychtlos.fundustv.data.Updater.latest()
-            if (l != null && l > de.lychtlos.fundustv.data.Updater.current) app.say("Update verfügbar (Build $l): Einstellungen → Update")
+            if (l != null && l > de.lychtlos.fundustv.data.Updater.current) app.update = l
         }
 
         // solange die App sichtbar ist: alle 90 s prüfen, ob sich das Fundus-Konto geändert hat
@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
                     // Seitenwechsel: neue Seite gleitet leicht herein und blendet ein, die alte bleibt darunter stehen
                     // (kein Durchscheinen des dunklen Hintergrunds). Vorwärts von rechts, zurück von links.
                     de.lychtlos.fundustv.ui.Shell(app, mems)
+                    de.lychtlos.fundustv.ui.UpdateDialog(app)
                     var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!restored) }
                     if (splash) Splash(ready = app.ready) { splash = false }
                     val msg = app.toast

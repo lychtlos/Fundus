@@ -22,6 +22,11 @@ data class Title(
 
 data class Provider(val id: Int, val name: String, val logo: String?)
 
+/** Varianten eines Dienstes zusammenfassen: „Netflix Standard with Ads“, „Paramount+ Amazon Channel“ → Grundname */
+private val PROV_SUFFIX = Regex("(?i)\\s*(?:(?:standard|basic)\\s+)?with\\s+ads$|\\s+(?:amazon|apple\\s+tv|roku\\s+premium)\\s+channel$")
+fun providerBase(name: String): String = name.replace(PROV_SUFFIX, "").trim()
+fun providerKeyOf(name: String): String = providerBase(name).lowercase().replace(" plus", "+").replace(Regex("[^a-z0-9+]"), "")
+
 data class Availability(
     val flat: List<Provider> = emptyList(),
     val free: List<Provider> = emptyList(),
