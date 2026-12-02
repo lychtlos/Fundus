@@ -1489,7 +1489,7 @@ async function wlAvLoad(items){
     let n=0;const run=async()=>{while(n<todo.length){const it=todo[n++];
       try{const a=parseAv(await tmdb('/'+(it.m==='film'?'movie':'tv')+'/'+it.id+'/watch/providers',{language:''}));
         const seen={};ui.wlAv[it.k]=a.flat.concat(a.free).filter(p=>{const k=provKey(p.name);if(seen[k])return false;return seen[k]=true}).map(p=>({k:provKey(p.name),name:provBase(p.name),id:p.id}))}
-      catch(e){}}};
+      catch(e){ui.wlAv[it.k]=null}}};
     await Promise.all(Array.from({length:6},run));
   }finally{wlAvBusy=false}
   if(ui.tab==='merkliste')render();
@@ -1639,15 +1639,15 @@ const VIEWS={
     if(ui.wlG&&!gc[ui.wlG])ui.wlG=null;
     if(gl.length>1)h+='<div class="chips" style="margin:-2px 0 14px"><button class="chip" data-act="wlG" data-g="" aria-pressed="'+!ui.wlG+'">Alle Genres</button>'+gl.map(([g,n])=>'<button class="chip" data-act="wlG" data-g="'+esc(g)+'" aria-pressed="'+(ui.wlG===g)+'">'+esc(g)+' <span class="note">'+n+'</span></button>').join('')+'</div>';
     /* Dienst-Filter: Anzahl gemerkter Titel je Dienst, ✓ = abonniert; „Bei keinem Dienst“ */
-    const AV=ui.wlAv||{};const av0=all0.filter(i=>i.m==='film'||i.m==='serie');
-    if(av0.some(i=>!(i.k in AV)))setTimeout(()=>wlAvLoad(av0),0);
-    const pc={};av0.forEach(i=>(AV[i.k]||[]).forEach(p=>{const e=pc[p.k]||(pc[p.k]={name:p.name,n:0,ids:[]});e.n++;e.ids.push(p.id);if(p.name.length<e.name.length)e.name=p.name}));
-    const noneN=av0.filter(i=>AV[i.k]&&!AV[i.k].length).length;
+    const WAV=ui.wlAv||{};const av0=all0.filter(i=>i.m==='film'||i.m==='serie');
+    if(av0.some(i=>!(i.k in WAV)))setTimeout(()=>wlAvLoad(av0),0);
+    const pc={};av0.forEach(i=>(WAV[i.k]||[]).forEach(p=>{const e=pc[p.k]||(pc[p.k]={name:p.name,n:0,ids:[]});e.n++;e.ids.push(p.id);if(p.name.length<e.name.length)e.name=p.name}));
+    const noneN=av0.filter(i=>Array.isArray(WAV[i.k])&&!WAV[i.k].length).length;
     const mineIds=new Set((S.settings.providers||[]).map(Number));
     const pl=Object.entries(pc).sort((a,b)=>b[1].n-a[1].n||a[1].name.localeCompare(b[1].name,'de'));
     if(ui.wlP&&ui.wlP!=='-'&&!pc[ui.wlP])ui.wlP=null;
-    if(pl.length||noneN)h+='<div class="chips" style="margin:-6px 0 14px"><button class="chip" data-act="wlP" data-p="" aria-pressed="'+!ui.wlP+'">Alle Dienste</button>'+pl.map(([k,e])=>'<button class="chip" data-act="wlP" data-p="'+esc(k)+'" aria-pressed="'+(ui.wlP===k)+'">'+(e.ids.some(id=>mineIds.has(Number(id)))?'✓ ':'')+esc(e.name)+' <span class="note">'+e.n+'</span></button>').join('')+(noneN?'<button class="chip" data-act="wlP" data-p="-" aria-pressed="'+(ui.wlP==='-')+'">Bei keinem Dienst <span class="note">'+noneN+'</span></button>':'')+(av0.some(i=>!(i.k in AV))?'<span class="note" style="align-self:center">lädt …</span>':'')+'</div>';
-    const pOk=i=>!ui.wlP||(ui.wlP==='-'?(AV[i.k]&&!AV[i.k].length):(AV[i.k]||[]).some(p=>p.k===ui.wlP));
+    if(pl.length||noneN)h+='<div class="chips" style="margin:-6px 0 14px"><button class="chip" data-act="wlP" data-p="" aria-pressed="'+!ui.wlP+'">Alle Dienste</button>'+pl.map(([k,e])=>'<button class="chip" data-act="wlP" data-p="'+esc(k)+'" aria-pressed="'+(ui.wlP===k)+'">'+(e.ids.some(id=>mineIds.has(Number(id)))?'✓ ':'')+esc(e.name)+' <span class="note">'+e.n+'</span></button>').join('')+(noneN?'<button class="chip" data-act="wlP" data-p="-" aria-pressed="'+(ui.wlP==='-')+'">Bei keinem Dienst <span class="note">'+noneN+'</span></button>':'')+(av0.some(i=>!(i.k in WAV))?'<span class="note" style="align-self:center">lädt …</span>':'')+'</div>';
+    const pOk=i=>!ui.wlP||(ui.wlP==='-'?(Array.isArray(WAV[i.k])&&!WAV[i.k].length):(WAV[i.k]||[]).some(p=>p.k===ui.wlP));
     const gOk=i=>(!ui.wlG||wlGenres(i).includes(ui.wlG))&&pOk(i);
     const all=all0.filter(gOk);
     if(!all.length)return h+'<div class="empty">'+emptyIc('mark')+'<p>'+(ui.med==='alle'?'Merkliste leer.':'Keine '+MEDIA[ui.med].label+' auf der Merkliste.')+'</p><button class="btn pri" data-act="addOpen">'+IC.plus+'Titel hinzufügen</button><button class="btn" data-act="tab" data-tab="entdecken">Zu den Vorschlägen</button></div>';
