@@ -114,7 +114,14 @@ fun Shell(app: AppState, mem: Memories) {
                     .focusRequester(baseReq)
                     .focusProperties {
                         enter = { if (app.stack.size > 1) Cancel else if (baseReq.restoreFocusedChild()) Cancel else FocusRequester.Default }
-                        exit = { d -> if (d == FocusDirection.Left && rail) { baseReq.saveFocusedChild(); railReq } else Cancel }
+                        // nur Pfeiltasten begrenzen; Sprünge per Code (neue Seite öffnet) nie blockieren
+                        exit = { d ->
+                            when (d) {
+                                FocusDirection.Left -> if (rail) { baseReq.saveFocusedChild(); railReq } else Cancel
+                                FocusDirection.Up, FocusDirection.Down, FocusDirection.Right -> Cancel
+                                else -> FocusRequester.Default
+                            }
+                        }
                     }
                     .focusGroup(),
             ) { androidx.compose.runtime.CompositionLocalProvider(LocalMayFocus provides { app.stack.size == 1 }) { MainScreen(app, mem) } }
@@ -126,7 +133,13 @@ fun Shell(app: AppState, mem: Memories) {
                     .focusRequester(overReq)
                     .focusProperties {
                         enter = { FocusRequester.Default }
-                        exit = { d -> if (d == FocusDirection.Left && rail) { overReq.saveFocusedChild(); railReq } else Cancel }
+                        exit = { d ->
+                            when (d) {
+                                FocusDirection.Left -> if (rail) { overReq.saveFocusedChild(); railReq } else Cancel
+                                FocusDirection.Up, FocusDirection.Down, FocusDirection.Right -> Cancel
+                                else -> FocusRequester.Default
+                            }
+                        }
                     }
                     .focusGroup(),
             ) {
