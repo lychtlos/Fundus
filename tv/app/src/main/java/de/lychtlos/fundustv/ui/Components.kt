@@ -176,6 +176,8 @@ fun ShelfRow(
             )
             if (shelf.hint != null) Text("  ·  " + shelf.hint, fontSize = 14.sp, color = C.ink2, modifier = Modifier.padding(bottom = 2.dp))
         }
+        // waagerecht weiter mit gleichmäßigem Rand (die Reihen-Liste selbst nutzt oben mehr Rand)
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides MinimalScroll) {
         LazyRow(
             state = state,
             contentPadding = PaddingValues(start = 8.dp, end = 48.dp, top = 8.dp, bottom = 12.dp),
@@ -202,6 +204,7 @@ fun ShelfRow(
                     badge = if (t.ai) "✦" else null,
                 )
             }
+        }
         }
     }
 }

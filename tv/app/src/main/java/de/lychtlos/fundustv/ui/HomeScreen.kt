@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -195,9 +196,9 @@ fun Browse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Composa
             header()
             HeroInfo(hs)
             if (all.isEmpty()) Message(empty)
-            else androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides MinimalScroll) { LazyColumn(
+            else androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides RowsScroll) { LazyColumn(
                 state = mem.column,
-                contentPadding = PaddingValues(bottom = 60.dp),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 60.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -269,13 +270,14 @@ private fun HeroBackdrop(hs: HeroState) {
         coil.request.ImageRequest.Builder(ctx).data(url).crossfade(260).placeholderMemoryCacheKey(prev).build()
     }
     LaunchedEffect(url) { prev = url }
-    Box(Modifier.fillMaxWidth().height(400.dp)) {
+    // ruhiger Hintergrund: nur rechts oben, gedimmt, weich in den Hintergrund auslaufend
+    Box(Modifier.fillMaxWidth().height(360.dp)) {
         AsyncImage(
             model = req, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth(0.66f).height(400.dp).align(Alignment.TopEnd),
+            modifier = Modifier.fillMaxWidth(0.58f).height(360.dp).align(Alignment.TopEnd).graphicsLayer { alpha = 0.5f },
         )
-        Box(Modifier.fillMaxWidth(0.66f).height(400.dp).align(Alignment.TopEnd).background(Brush.horizontalGradient(listOf(C.bg, Color.Transparent), endX = 500f)))
-        Box(Modifier.fillMaxWidth().height(400.dp).background(Brush.verticalGradient(listOf(Color.Transparent, C.bg), startY = 150f)))
+        Box(Modifier.fillMaxWidth(0.58f).height(360.dp).align(Alignment.TopEnd).background(Brush.horizontalGradient(listOf(C.bg, C.bg.copy(alpha = 0.6f), Color.Transparent), endX = 700f)))
+        Box(Modifier.fillMaxWidth().height(360.dp).background(Brush.verticalGradient(listOf(C.bg.copy(alpha = 0.75f), Color.Transparent, Color.Transparent, C.bg))))
     }
 }
 
@@ -289,7 +291,7 @@ private fun Hero(t: Title?, d: Details?, where: String = "") {
     Box(Modifier.fillMaxWidth().height(178.dp).padding(start = 8.dp, top = 6.dp, end = 48.dp, bottom = 4.dp)) {
     if (t == null) return@Box
     Column(
-        Modifier.widthIn(max = 760.dp)
+        Modifier.width(760.dp)
             .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.58f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
             .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
@@ -298,8 +300,8 @@ private fun Hero(t: Title?, d: Details?, where: String = "") {
             if (where.isNotEmpty()) Text("     " + where, fontSize = 13.sp, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            t.title, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = C.ink,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(720.dp),
+            t.title, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = C.ink,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
         val meta = listOfNotNull(
@@ -311,12 +313,12 @@ private fun Hero(t: Title?, d: Details?, where: String = "") {
         Text(meta, fontSize = 15.sp, color = C.ink2)
         Spacer(Modifier.height(8.dp))
         if (!t.why.isNullOrEmpty()) {
-            Text((if (t.ai) "✦ " else "↳ ") + t.why, fontSize = 17.sp, color = C.accent, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.width(680.dp))
+            Text((if (t.ai) "✦ " else "↳ ") + t.why, fontSize = 15.sp, lineHeight = 20.sp, color = C.accent, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
         }
         Text(
-            d?.overview ?: "", fontSize = 15.sp, color = C.ink, maxLines = if (t.why != null) 2 else 3,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.width(700.dp),
+            d?.overview ?: "", fontSize = 14.sp, lineHeight = 19.sp, color = C.ink2, maxLines = if (!t.why.isNullOrEmpty()) 1 else 3,
+            overflow = TextOverflow.Ellipsis,
         )
     }
     }

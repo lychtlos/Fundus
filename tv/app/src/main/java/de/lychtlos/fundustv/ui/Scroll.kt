@@ -21,3 +21,23 @@ val MinimalScroll = object : BringIntoViewSpec {
         }
     }
 }
+
+/**
+ * Senkrecht: oben mehr Rand (22 %), damit beim Hochblättern auch die Reihenüberschrift
+ * über den Covern sichtbar bleibt und nicht oben angeschnitten wird.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+val RowsScroll = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val top = containerSize * 0.22f
+        val bottom = containerSize * 0.10f
+        val start = offset - top
+        val end = offset + size + bottom
+        return when {
+            start >= 0 && end <= containerSize -> 0f
+            size + top + bottom > containerSize -> offset - top
+            start < 0 -> start
+            else -> end - containerSize
+        }
+    }
+}
