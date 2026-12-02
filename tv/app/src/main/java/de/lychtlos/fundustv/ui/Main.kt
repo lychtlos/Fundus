@@ -125,7 +125,7 @@ fun Shell(app: AppState, mem: Memories) {
                     .track(overReq)
                     .focusRequester(overReq)
                     .focusProperties {
-                        enter = { if (overReq.restoreFocusedChild()) Cancel else FocusRequester.Default }
+                        enter = { FocusRequester.Default }
                         exit = { d -> if (d == FocusDirection.Left && rail) { overReq.saveFocusedChild(); railReq } else Cancel }
                     }
                     .focusGroup(),
@@ -155,7 +155,17 @@ fun Shell(app: AppState, mem: Memories) {
                 ) { st ->
                     if (st != null) {
                         val (s, d) = st
-                        Box(Modifier.fillMaxSize().background(C.bg)) {
+                        // jede neue Unterseite holt sich den Fokus (sonst bliebe er unsichtbar auf der Seite darunter)
+                        val pageReq = remember { FocusRequester() }
+                        var pageHas by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            repeat(15) {
+                                kotlinx.coroutines.delay(70)
+                                if (pageHas || railFocused) return@LaunchedEffect
+                                runCatching { pageReq.requestFocus() }
+                            }
+                        }
+                        Box(Modifier.fillMaxSize().background(C.bg).onFocusChanged { pageHas = it.hasFocus }.focusRequester(pageReq).focusGroup()) {
                             when (s) {
                                 de.lychtlos.fundustv.Screen.Main -> Unit
                                 de.lychtlos.fundustv.Screen.Login -> LoginScreen(app)

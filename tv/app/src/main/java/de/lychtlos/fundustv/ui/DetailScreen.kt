@@ -103,8 +103,12 @@ fun DetailScreen(app: AppState, start: Title) {
             .distinctBy { it.id }
     } ?: emptyList()
 
+    // erster Knopf, sobald er da ist (Listen bauen Einträge erst beim Messen: kurz wiederholen)
     LaunchedEffect(av) {
-        if (av != null) runCatching { firstBtn.requestFocus() }
+        if (av != null) repeat(8) {
+            if (runCatching { firstBtn.requestFocus() }.isSuccess) return@LaunchedEffect
+            kotlinx.coroutines.delay(60)
+        }
     }
 
     val glow by animateColorAsState(tint ?: C.bg, tween(600), label = "tint")
