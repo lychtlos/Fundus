@@ -83,7 +83,16 @@ fun Shell(app: AppState, mem: Memories) {
     val overlay = app.stack.size > 1
     var railFocused by remember { mutableStateOf(false) }
     val Cancel = FocusRequester.Cancel
-    val enterContent: () -> Unit = { runCatching { if (app.stack.size > 1) overReq.requestFocus() else baseReq.requestFocus() } }
+    // Rechts aus dem Menü: zuletzt markiertes Element wiederherstellen, sonst erstes Element der Seite
+    val enterContent: () -> Unit = {
+        val r = if (app.stack.size > 1) overReq else baseReq
+        runCatching { if (!r.restoreFocusedChild()) r.requestFocus() }
+    }
+    // nach jedem Tastendruck im Inhalt die aktuelle Position merken (Taste losgelassen = Fokus steht schon)
+    fun Modifier.track(r: FocusRequester) = onPreviewKeyEvent { e ->
+        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) runCatching { r.saveFocusedChild() }
+        false
+    }
 
     androidx.compose.runtime.DisposableEffect(Unit) {
         app.onLeaveBase = { runCatching { baseReq.saveFocusedChild() } }
@@ -101,6 +110,7 @@ fun Shell(app: AppState, mem: Memories) {
             Box(
                 Modifier.fillMaxSize()
                     .drawWithContent { if (!covered) drawContent() }
+                    .track(baseReq)
                     .focusRequester(baseReq)
                     .focusProperties {
                         enter = { if (app.stack.size > 1) Cancel else if (baseReq.restoreFocusedChild()) Cancel else FocusRequester.Default }
@@ -112,6 +122,7 @@ fun Shell(app: AppState, mem: Memories) {
             // Unterseiten: vorwärts gleitet die neue Seite von rechts herein, zurück gleitet die obere weg
             Box(
                 Modifier.fillMaxSize()
+                    .track(overReq)
                     .focusRequester(overReq)
                     .focusProperties {
                         enter = { if (overReq.restoreFocusedChild()) Cancel else FocusRequester.Default }
