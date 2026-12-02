@@ -129,7 +129,12 @@ fun DetailScreen(app: AppState, start: Title) {
             modifier = Modifier.fillMaxSize(),
         ) {
             item {
-                Column(Modifier.width(760.dp)) {
+                // Text auf dunkler, leicht transparenter Fläche
+                Column(
+                    Modifier.width(780.dp)
+                        .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 22.dp, vertical = 18.dp),
+                ) {
                     Text(if (t.m == "film") "FILM" else "SERIE", fontSize = 13.sp, letterSpacing = 2.sp, color = if (t.m == "film") C.film else C.serie, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(t.title, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)

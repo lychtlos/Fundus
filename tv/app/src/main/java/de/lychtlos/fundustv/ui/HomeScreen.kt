@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -284,8 +285,14 @@ private fun HeroInfo(hs: HeroState) = Hero(hs.title, hs.details, hs.where)
 /** Infobereich oben: zeigt zum fokussierten Titel, warum er vorgeschlagen wird. */
 @Composable
 private fun Hero(t: Title?, d: Details?, where: String = "") {
-    Column(Modifier.fillMaxWidth().height(178.dp).padding(start = 8.dp, top = 12.dp, end = 48.dp)) {
-        if (t == null) return@Column
+    // Text auf dunkler, leicht transparenter Fläche: gut lesbar auf jedem Hintergrundbild
+    Box(Modifier.fillMaxWidth().height(178.dp).padding(start = 8.dp, top = 6.dp, end = 48.dp, bottom = 4.dp)) {
+    if (t == null) return@Box
+    Column(
+        Modifier.widthIn(max = 760.dp)
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.58f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(medLabel(t.m).uppercase(), fontSize = 13.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, color = medColor(t.m))
             if (where.isNotEmpty()) Text("     " + where, fontSize = 13.sp, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -309,7 +316,8 @@ private fun Hero(t: Title?, d: Details?, where: String = "") {
         }
         Text(
             d?.overview ?: "", fontSize = 15.sp, color = C.ink, maxLines = if (t.why != null) 2 else 3,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.width(680.dp).fillMaxHeight(),
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.width(700.dp),
         )
+    }
     }
 }
