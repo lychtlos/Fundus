@@ -160,7 +160,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
             LazyColumn(
                 state = col,
                 userScrollEnabled = false,
-                contentPadding = PaddingValues(top = 40.dp, bottom = 400.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 400.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 itemsIndexed(rows, key = { _, r -> r.s.id }) { i, r ->
@@ -174,21 +174,38 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
     }
 }
 
-private val BIG = 132.dp
-private val MID = 100.dp
-private val SMALL = 74.dp
+private val H = 210.dp            // Höhe aller Karten der aktiven Reihe
+private val POSTER = H / 1.5f     // Hochformat
+private val WIDE = H * 16f / 9f   // markierte Karte: Querformat (Szenenbild)
+private val SMALL_H = 130.dp
+private val START = 28.dp
 
+/**
+ * Aktive Reihe wie bei Netflix: Reihen beginnen links, die markierte Karte steht immer an erster Stelle,
+ * wird zum großen Szenenbild mit Titel; Infos darunter linksbündig.
+ */
 @Composable
-private fun ActiveRow(r: FRow, sel: Int, state: LazyListState, w: Dp, focused: Boolean, det: Details?, av: Availability?, mine: Set<String>) {
+private fun ActiveRow(r: FRow, sel: Int, state: LazyListState, @Suppress("UNUSED_PARAMETER") w: Dp, focused: Boolean, det: Details?, av: Availability?, mine: Set<String>) {
     val t = r.s.items[sel]
     LaunchedEffect(sel) { runCatching { state.animateScrollToItem(sel) } }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        // obere Box: Titel groß, darunter Art · Genres · Bewertung · Jahr · Staffeln/Folgen, dann Dienste
-        Column(
-            Modifier.width(560.dp).height(88.dp).background(BOX, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            listOfNotNull(r.g.title, r.s.label).joinToString("  ›  ") + (r.s.hint?.let { "  ·  $it" } ?: ""),
+            fontSize = 17.sp, fontWeight = FontWeight.Bold, color = C.ink, maxLines = 1,
+            modifier = Modifier.padding(start = START + 4.dp, bottom = 8.dp),
+        )
+        LazyRow(
+            state = state,
+            userScrollEnabled = false,
+            contentPadding = PaddingValues(start = START, end = 400.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().height(H + 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(t.title, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            itemsIndexed(r.s.items, key = { _, it -> it.k }) { i, it -> FCard(it, i == sel, focused, i < sel) }
+        }
+        // Infos unter der Reihe, linksbündig an der markierten Karte
+        Column(Modifier.padding(start = START + 4.dp, top = 8.dp).width(720.dp).height(118.dp)) {
             val genres = det?.genres?.take(2)?.joinToString(", ")?.ifEmpty { null }
             val extent = when {
                 det == null -> null
@@ -196,77 +213,76 @@ private fun ActiveRow(r: FRow, sel: Int, state: LazyListState, w: Dp, focused: B
                 else -> det.runtime.ifEmpty { null }
             }
             Text(
-                listOfNotNull(medLabel(t.m), genres, t.rating?.let { "★ " + String.format(java.util.Locale.GERMANY, "%.1f", it) }, t.year.ifEmpty { null }, extent).joinToString("  ·  "),
-                fontSize = 13.sp, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                listOfNotNull(medLabel(t.m), genres, t.year.ifEmpty { null }, extent, t.rating?.let { "★ " + String.format(java.util.Locale.GERMANY, "%.1f", it) }, det?.cert?.ifEmpty { null }?.let { "FSK $it" })
+                    .joinToString("  ·  "),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val services = av?.let { a ->
                 val l = (a.flat + a.free).groupBy { providerKeyOf(it.name) }.map { (k, g) -> (if (k in mine) "✓ " else "") + providerBase(g.minBy { it.name.length }.name) to (k in mine) }
                     .sortedByDescending { it.second }.map { it.first }
                 if (l.isEmpty()) "Bei keinem Dienst im Abo" else l.joinToString("  ·  ")
-            } ?: "Dienste werden geladen …"
+            } ?: " "
             Text(services, fontSize = 13.sp, color = C.accent, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        // Reihe: markierte Karte immer in der Mitte, größer, umrandet, heller
-        LazyRow(
-            state = state,
-            userScrollEnabled = false,
-            contentPadding = PaddingValues(start = w / 2 - BIG / 2, end = w / 2),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().height(BIG * 1.5f + 8.dp),
-        ) {
-            itemsIndexed(r.s.items, key = { _, it -> it.k }) { i, it -> FCard(it, i == sel, focused, if (i == sel) BIG else MID) }
-        }
-        // untere Box: KI-Einordnung bzw. „weil …“, darunter kurze Inhaltsangabe
-        Column(
-            Modifier.width(560.dp).height(84.dp).background(BOX, RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
             if (!t.why.isNullOrEmpty()) Text(
-                (if (t.ai) "✦ " else "↳ ") + t.why, fontSize = 14.sp, lineHeight = 18.sp, color = C.accent, fontWeight = FontWeight.SemiBold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                (if (t.ai) "✦ " else "↳ ") + t.why, fontSize = 14.sp, lineHeight = 18.sp, color = C.accent,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                det?.overview ?: "", fontSize = 13.sp, lineHeight = 17.sp, color = C.ink2,
-                maxLines = if (t.why.isNullOrEmpty()) 4 else 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                det?.overview ?: "", fontSize = 14.sp, lineHeight = 19.sp, color = C.ink2,
+                maxLines = if (t.why.isNullOrEmpty()) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
             )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
     }
 }
 
 @Composable
-private fun SmallRow(r: FRow, sel: Int, state: LazyListState, w: Dp) {
+private fun SmallRow(r: FRow, sel: Int, state: LazyListState, @Suppress("UNUSED_PARAMETER") w: Dp) {
     LaunchedEffect(sel) { runCatching { state.scrollToItem(sel) } }
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).graphicsLayer { alpha = 0.38f }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(listOfNotNull(r.g.title, r.s.label).joinToString("  ›  "), fontSize = 13.sp, color = C.ink2, maxLines = 1)
-        Spacer(Modifier.height(4.dp))
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).graphicsLayer { alpha = 0.6f }) {
+        Text(listOfNotNull(r.g.title, r.s.label).joinToString("  ›  "), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = C.ink2, maxLines = 1, modifier = Modifier.padding(start = START + 4.dp, bottom = 6.dp))
         LazyRow(
             state = state,
             userScrollEnabled = false,
-            contentPadding = PaddingValues(start = w / 2 - SMALL / 2, end = w / 2),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = START, end = 200.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            itemsIndexed(r.s.items, key = { _, it -> it.k }) { _, it -> FCard(it, false, false, SMALL) }
+            itemsIndexed(r.s.items, key = { _, it -> it.k }) { _, it ->
+                Box(Modifier.size(SMALL_H / 1.5f, SMALL_H).clip(RoundedCornerShape(8.dp)).background(C.surface)) {
+                    if (it.poster != null) AsyncImage(it.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+            }
         }
     }
 }
 
+/** Karte: normal Hochformat-Poster; markiert breites Szenenbild mit Titel unten links und weißem Rahmen */
 @Composable
-private fun FCard(t: Title, sel: Boolean, focused: Boolean, width: Dp) {
-    val wd by animateDpAsState(width, tween(220), label = "w")
-    val a by animateFloatAsState(if (sel) 1f else 0.55f, tween(220), label = "a")
+private fun FCard(t: Title, sel: Boolean, focused: Boolean, before: Boolean) {
+    val wd by animateDpAsState(if (sel) WIDE else POSTER, tween(240), label = "w")
+    val a by animateFloatAsState(if (sel) 1f else if (before) 0.35f else 0.8f, tween(240), label = "a")
     val shape = RoundedCornerShape(10.dp)
     Box(
-        Modifier.size(wd, wd * 1.5f)
+        Modifier.size(wd, H)
             .graphicsLayer { alpha = a }
             .clip(shape)
             .background(C.surface)
-            .then(if (sel) Modifier.border(3.dp, if (focused) C.accent else C.ink2, shape) else Modifier),
+            .then(if (sel) Modifier.border(3.dp, if (focused) Color.White else C.ink2, shape) else Modifier),
     ) {
+        // beide Bilder liegen übereinander, das Szenenbild blendet beim Markieren ein
         if (t.poster != null) AsyncImage(t.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Text(t.title, fontSize = 12.sp, color = C.ink, modifier = Modifier.padding(8.dp))
+        val wideA by animateFloatAsState(if (sel) 1f else 0f, tween(260), label = "wide")
+        if (wideA > 0f) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = wideA }) {
+                AsyncImage(t.backdrop ?: t.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)), startY = 200f)))
+                Text(
+                    t.title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                )
+            }
+        }
+        if (t.poster == null && !sel) Text(t.title, fontSize = 12.sp, color = C.ink, modifier = Modifier.padding(8.dp))
     }
 }
-
