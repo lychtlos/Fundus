@@ -127,13 +127,6 @@ fun SettingsScreen(app: AppState) {
         item { Section("Darstellung") }
         item {
             Column {
-                Text("Layout", color = C.ink, fontSize = 16.sp)
-                Spacer(Modifier.height(8.dp))
-                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                    FChip(selected = !app.focusLayout, onClick = { app.chooseLayout(false) }) { Text("Klassisch", fontSize = 15.sp) }
-                    FChip(selected = app.focusLayout, onClick = { app.chooseLayout(true) }) { Text("Fokus (aufgeräumt)", fontSize = 15.sp) }
-                }
-                Spacer(Modifier.height(16.dp))
                 Text("Größe der Oberfläche", color = C.ink, fontSize = 16.sp)
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {

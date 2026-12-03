@@ -100,7 +100,8 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
     val ctrl = remember { FocusRequester() }
     var ctrlFocused by remember { mutableStateOf(false) }
     val may = LocalMayFocus.current
-    LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty()) { delay(150); if (may()) runCatching { ctrl.requestFocus() } } }
+    // Fokus auf die Steuerfläche, sobald die Seite steht (nur wenn er nicht schon im Filter/Menü ist)
+    LaunchedEffect(Unit) { delay(150); if (may() && !app.railFocused) runCatching { ctrl.requestFocus() } }
 
     // Details + Verfügbarkeit des markierten Titels (kurz warten: schnelles Durchblättern lädt nicht alles)
     var det by remember { mutableStateOf<Details?>(null) }
@@ -135,7 +136,6 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
         AnimatedVisibility(showFilter, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Box(Modifier.padding(start = 32.dp)) { header() }
         }
-        if (rows.isEmpty()) { Message(empty); return@Column }
 
         val qState = androidx.compose.animation.core.animateFloatAsState(
             ri.toFloat(), tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "q",
@@ -161,6 +161,8 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
                 }
                 .focusable(),
         ) {
+            // Steuerfläche bleibt immer bestehen (auch während Laden/leer): sonst ginge der Fokus verloren
+            if (rows.isEmpty()) { Message(empty); return@BoxWithConstraints }
             val d = androidx.compose.ui.platform.LocalDensity.current
             val g = Geo(d)
             // sichtbar: die Reihe darüber (fährt hinaus) bis drei darunter

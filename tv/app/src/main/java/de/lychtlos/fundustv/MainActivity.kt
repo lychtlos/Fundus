@@ -37,8 +37,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+private val DPAD = setOf(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+
 class MainActivity : ComponentActivity() {
     private lateinit var app: AppState
+
+    /**
+     * Notanker: geht eine Pfeiltaste ins Leere (Fokus verloren, z. B. nachdem eine Seite neu geladen hat),
+     * Fokus auf die sichtbare Seite zurückholen statt „nichts geht mehr“.
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val handled = super.dispatchKeyEvent(event)
+        if (!handled && event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode in DPAD && ::app.isInitialized && !app.railFocused) {
+            app.recoverFocus?.invoke()
+            return true
+        }
+        return handled
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

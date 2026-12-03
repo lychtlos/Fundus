@@ -81,7 +81,6 @@ fun Shell(app: AppState, mem: Memories) {
     val baseReq = remember { FocusRequester() }
     val overReq = remember { FocusRequester() }
     val overlay = app.stack.size > 1
-    var railFocused by remember { mutableStateOf(false) }
     val Cancel = FocusRequester.Cancel
     // Rechts aus dem Menü: zuletzt markiertes Element wiederherstellen, sonst erstes Element der Seite
     val enterContent: () -> Unit = {
@@ -96,10 +95,11 @@ fun Shell(app: AppState, mem: Memories) {
 
     androidx.compose.runtime.DisposableEffect(Unit) {
         app.onLeaveBase = { runCatching { baseReq.saveFocusedChild() } }
-        onDispose { app.onLeaveBase = null }
+        app.recoverFocus = enterContent
+        onDispose { app.onLeaveBase = null; app.recoverFocus = null }
     }
     // zurück auf der Hauptseite: Fokus an die alte Stelle (außer das Menü hat ihn)
-    LaunchedEffect(overlay) { if (!overlay && !railFocused) runCatching { baseReq.requestFocus() } }
+    LaunchedEffect(overlay) { if (!overlay && !app.railFocused) runCatching { baseReq.requestFocus() } }
     // Hauptseite unter einer fertig eingeblendeten Unterseite nicht zeichnen (spart GPU-Arbeit)
     var covered by remember { mutableStateOf(false) }
     LaunchedEffect(overlay) { if (overlay) { kotlinx.coroutines.delay(420); covered = true } else covered = false }
@@ -174,7 +174,7 @@ fun Shell(app: AppState, mem: Memories) {
                         LaunchedEffect(Unit) {
                             repeat(15) {
                                 kotlinx.coroutines.delay(70)
-                                if (pageHas || railFocused) return@LaunchedEffect
+                                if (pageHas || app.railFocused) return@LaunchedEffect
                                 runCatching { pageReq.requestFocus() }
                             }
                         }
@@ -191,7 +191,7 @@ fun Shell(app: AppState, mem: Memories) {
                 }
             }
         }
-        if (rail) Rail(app, railReq, { if (app.stack.size > 1) overReq else baseReq }, enterContent) { railFocused = it }
+        if (rail) Rail(app, railReq, { if (app.stack.size > 1) overReq else baseReq }, enterContent) { app.railFocused = it }
     }
 }
 

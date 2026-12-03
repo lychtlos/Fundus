@@ -71,8 +71,11 @@ class AppState(ctx: Context) {
         private set
     fun setScale(v: Float) { uiScale = v; prefs.edit().putFloat("uiScale", v).apply() }
     /** Layout: klassisch (Infobereich oben) oder Fokus (aktive Reihe mittig, Infos an der Karte) */
-    var focusLayout by mutableStateOf(prefs.getBoolean("focusLayout", false))
-    fun chooseLayout(v: Boolean) { focusLayout = v; prefs.edit().putBoolean("focusLayout", v).apply() }
+    val focusLayout = true // klassisches Layout entfernt
+    /** Menü links hat den Fokus */
+    var railFocused by mutableStateOf(false)
+    /** Notanker: Fokus zurück auf die sichtbare Seite holen (wenn Pfeiltasten ins Leere gehen) */
+    var recoverFocus: (() -> Unit)? = null
 
     /** Gewählte Dienste: mit Konto aus Fundus, sonst lokal auf dem Gerät. */
     val providers: List<Int>
