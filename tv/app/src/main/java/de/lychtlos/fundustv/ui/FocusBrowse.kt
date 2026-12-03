@@ -41,6 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -187,23 +191,13 @@ private val START = 28.dp
 @Composable
 private fun ActiveRow(r: FRow, sel: Int, state: LazyListState, @Suppress("UNUSED_PARAMETER") w: Dp, focused: Boolean, det: Details?, av: Availability?, mine: Set<String>) {
     val t = r.s.items[sel]
-    LaunchedEffect(sel) { runCatching { state.animateScrollToItem(sel) } }
     Column(Modifier.fillMaxWidth()) {
         Text(
             listOfNotNull(r.g.title, r.s.label).joinToString("  ›  ") + (r.s.hint?.let { "  ·  $it" } ?: ""),
             fontSize = 17.sp, fontWeight = FontWeight.Bold, color = C.ink, maxLines = 1,
             modifier = Modifier.padding(start = START + 4.dp, bottom = 8.dp),
         )
-        LazyRow(
-            state = state,
-            userScrollEnabled = false,
-            contentPadding = PaddingValues(start = START, end = 400.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth().height(H + 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            itemsIndexed(r.s.items, key = { _, it -> it.k }) { i, it -> FCard(it, i == sel, focused, i < sel) }
-        }
+        SlideRow(r.s.items, sel, focused)
         // Infos unter der Reihe, linksbündig an der markierten Karte
         Column(Modifier.padding(start = START + 4.dp, top = 8.dp).width(720.dp).height(118.dp)) {
             val genres = det?.genres?.take(2)?.joinToString(", ")?.ifEmpty { null }
@@ -257,32 +251,86 @@ private fun SmallRow(r: FRow, sel: Int, state: LazyListState, @Suppress("UNUSED_
     }
 }
 
-/** Karte: normal Hochformat-Poster; markiert breites Szenenbild mit Titel unten links und weißem Rahmen */
+/**
+ * Reihe mit flüssigem Übergang: eine einzige animierte Position p (Kommazahl) steuert Breite, Lage,
+ * Helligkeit und Überblendung aller Karten. Alles passiert in den Phasen Layout/Zeichnen (kein Neuaufbau
+ * pro Bild), Bilder haben feste Größen (kein Neuladen beim Aufziehen) → gleichmäßige 60 FPS.
+ */
 @Composable
-private fun FCard(t: Title, sel: Boolean, focused: Boolean, before: Boolean) {
-    val wd by animateDpAsState(if (sel) WIDE else POSTER, tween(240), label = "w")
-    val a by animateFloatAsState(if (sel) 1f else if (before) 0.35f else 0.8f, tween(240), label = "a")
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        Modifier.size(wd, H)
-            .graphicsLayer { alpha = a }
-            .clip(shape)
-            .background(C.surface)
-            .then(if (sel) Modifier.border(3.dp, if (focused) Color.White else C.ink2, shape) else Modifier),
-    ) {
-        // beide Bilder liegen übereinander, das Szenenbild blendet beim Markieren ein
-        if (t.poster != null) AsyncImage(t.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        val wideA by animateFloatAsState(if (sel) 1f else 0f, tween(260), label = "wide")
-        if (wideA > 0f) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = wideA }) {
-                AsyncImage(t.backdrop ?: t.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)), startY = 200f)))
-                Text(
-                    t.title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean) {
+    val pState = androidx.compose.animation.core.animateFloatAsState(
+        sel.toFloat(), tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "p",
+    )
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Szenenbilder der nächsten Titel vorladen, damit sie beim Weiterblättern sofort da sind
+    LaunchedEffect(sel) {
+        val loader = coil.Coil.imageLoader(ctx)
+        for (i in sel - 1..sel + 3) items.getOrNull(i)?.backdrop?.let { loader.enqueue(coil.request.ImageRequest.Builder(ctx).data(it).build()) }
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val posterPx = with(density) { POSTER.toPx() }
+    val widePx = with(density) { WIDE.toPx() }
+    val gapPx = with(density) { 12.dp.toPx() }
+    val startPx = with(density) { START.toPx() }
+    fun open(i: Int, p: Float) = (1f - kotlin.math.abs(i - p)).coerceIn(0f, 1f)
+    fun w(i: Int, p: Float) = posterPx + (widePx - posterPx) * open(i, p)
+    fun x(i: Int, p: Float): Float {
+        val k = kotlin.math.floor(p).toInt()
+        val f = p - k
+        var xk = startPx - f * (w(k, p) + gapPx)
+        if (i >= k) { for (j in k until i) xk += w(j, p) + gapPx } else { for (j in i until k) xk -= w(j, p) + gapPx }
+        return xk
+    }
+    val lo = (sel - 2).coerceAtLeast(0)
+    val hi = (sel + 8).coerceAtMost(items.lastIndex)
+    Box(Modifier.fillMaxWidth().height(H + 8.dp).clipToBounds()) {
+        for (i in lo..hi) androidx.compose.runtime.key(items[i].k) {
+            val t = items[i]
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        val p = pState.value
+                        translationX = x(i, p)
+                        translationY = 4.dp.toPx()
+                        val o = open(i, p)
+                        alpha = if (i < p) 0.35f + 0.65f * o else 0.8f + 0.2f * o
+                    }
+                    .layout { m, _ ->
+                        val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(w(i, pState.value).toInt(), H.roundToPx()))
+                        layout(pl.width, pl.height) { pl.place(0, 0) }
+                    }
+                    .clip(shape)
+                    .background(C.surface),
+            ) {
+                // Poster (Hochformat, feste Größe, mittig) – wird beim Aufziehen seitlich freigelegt
+                if (t.poster != null) AsyncImage(
+                    t.poster, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.align(Alignment.Center).requiredSize(POSTER, H),
                 )
+                else Text(t.title, fontSize = 12.sp, color = C.ink, modifier = Modifier.padding(8.dp))
+                // Szenenbild (Querformat, feste Größe) blendet über, solange die Karte (fast) markiert ist
+                if (kotlin.math.abs(i - sel) <= 1) Box(
+                    Modifier.align(Alignment.CenterStart).requiredSize(WIDE, H)
+                        .graphicsLayer { alpha = open(i, pState.value) },
+                ) {
+                    AsyncImage(t.backdrop ?: t.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)), startY = 200f)))
+                    Text(
+                        t.title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 10.dp).width(WIDE - 28.dp),
+                    )
+                }
+                // Rahmen der markierten Karte, blendet mit
+                Box(Modifier.fillMaxSize().drawWithContent {
+                    val o = open(i, pState.value)
+                    if (o > 0.01f) drawRoundRect(
+                        color = (if (focused) Color.White else C.ink2).copy(alpha = o),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()),
+                    )
+                })
             }
         }
-        if (t.poster == null && !sel) Text(t.title, fontSize = 12.sp, color = C.ink, modifier = Modifier.padding(8.dp))
     }
 }
