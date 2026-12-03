@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                     // (kein Durchscheinen des dunklen Hintergrunds). Vorwärts von rechts, zurück von links.
                     de.lychtlos.fundustv.ui.Shell(app, mems)
                     de.lychtlos.fundustv.ui.UpdateDialog(app)
-                    var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!restored) }
+                    var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) } // Startanimation bei jedem Kaltstart (auch wenn die letzte Seite wiederhergestellt wird)
                     if (splash) Splash(ready = app.ready) { splash = false }
                     val msg = app.toast
                     LaunchedEffect(msg) { if (msg != null) { delay(3500); app.toast = null } }
