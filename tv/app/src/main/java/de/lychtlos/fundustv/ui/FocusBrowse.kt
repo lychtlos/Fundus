@@ -128,7 +128,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
             FChip(selected = showFilter, onClick = { showFilter = !showFilter }) { Text(if (showFilter) "Filter ▴" else "Filter ▾", fontSize = 14.sp) }
             Spacer(Modifier.width(16.dp))
             if (cur != null) Text(
-                listOfNotNull(cur.g.title, cur.s.label).joinToString("  ›  ") + "   ·   ${idx + 1} / ${cur.s.items.size}",
+                "${idx + 1} / ${cur.s.items.size}",
                 fontSize = 13.sp, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -137,10 +137,11 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
         }
         if (rows.isEmpty()) { Message(empty); return@Column }
 
-        val col = mem.fCol
-        LaunchedEffect(ri) { runCatching { col.animateScrollToItem(ri) } }
+        val qState = androidx.compose.animation.core.animateFloatAsState(
+            ri.toFloat(), tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "q",
+        )
         BoxWithConstraints(
-            Modifier.weight(1f).fillMaxWidth()
+            Modifier.weight(1f).fillMaxWidth().clipToBounds()
                 .onFocusChanged { ctrlFocused = it.isFocused }
                 .focusRequester(ctrl)
                 .onPreviewKeyEvent { e ->
@@ -160,110 +161,116 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
                 }
                 .focusable(),
         ) {
-            val w = maxWidth
-            LazyColumn(
-                state = col,
-                userScrollEnabled = false,
-                contentPadding = PaddingValues(top = 12.dp, bottom = 400.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(rows, key = { _, r -> r.s.id }) { i, r ->
-                    val sel = (mem.fSel[r.s.id] ?: 0).coerceIn(0, r.s.items.lastIndex)
-                    val state = mem.rows.getOrPut(r.s.id) { LazyListState() }
-                    if (i == ri) ActiveRow(r, sel, state, w, ctrlFocused, det, av, mineKeys)
-                    else SmallRow(r, sel, state, w)
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            val g = Geo(d)
+            // sichtbar: die Reihe darüber (fährt hinaus) bis drei darunter
+            for (i in (ri - 1).coerceAtLeast(0)..(ri + 3).coerceAtMost(rows.lastIndex)) androidx.compose.runtime.key(rows[i].s.id) {
+                val r = rows[i]
+                val sel = (mem.fSel[r.s.id] ?: 0).coerceIn(0, r.s.items.lastIndex)
+                Column(
+                    Modifier.fillMaxWidth().graphicsLayer {
+                        val q = qState.value
+                        translationY = g.y(i, q)
+                        alpha = 0.55f + 0.45f * g.act(i, q)
+                    },
+                ) {
+                    Text(
+                        listOfNotNull(r.g.title, r.s.label).joinToString("  ›  ") + (if (i == ri) r.s.hint?.let { "  ·  $it" } ?: "" else ""),
+                        fontSize = 17.sp, fontWeight = FontWeight.Bold, color = C.ink, maxLines = 1,
+                        modifier = Modifier.height(LABEL).padding(start = START + 4.dp),
+                    )
+                    SlideRow(r.s.items, sel, ctrlFocused && i == ri, kotlin.math.abs(i - ri) <= 1, g) { g.act(i, qState.value) }
                 }
             }
+            // Infos des markierten Titels: hängen unter der Karte der aktiven Reihe und wachsen mit ihr ein
+            if (t != null) Info(
+                t, det, av, mineKeys,
+                Modifier.graphicsLayer {
+                    val q = qState.value
+                    translationY = g.y(ri, q) + g.labelPx + g.hPx * g.scale(g.act(ri, q)) + g.cardPadPx
+                    alpha = g.act(ri, q)
+                },
+            )
         }
     }
 }
 
-private val H = 210.dp            // Höhe aller Karten der aktiven Reihe
+private val H = 210.dp            // Höhe der Karten der aktiven Reihe
 private val POSTER = H / 1.5f     // Hochformat
 private val WIDE = H * 16f / 9f   // markierte Karte: Querformat (Szenenbild)
-private val SMALL_H = 130.dp
+private val SMALL_H = 128.dp      // Kartenhöhe der übrigen Reihen
 private val START = 28.dp
+private val LABEL = 30.dp
+private val INFO = 124.dp
+private val ROWGAP = 12.dp
 
-/**
- * Aktive Reihe wie bei Netflix: Reihen beginnen links, die markierte Karte steht immer an erster Stelle,
- * wird zum großen Szenenbild mit Titel; Infos darunter linksbündig.
- */
+/** Maße und Positionen der Reihen, alles aus einer animierten Kommazahl q (aktive Reihe) berechnet */
+private class Geo(d: androidx.compose.ui.unit.Density) {
+    val hPx = with(d) { H.toPx() }
+    val labelPx = with(d) { LABEL.toPx() }
+    val infoPx = with(d) { INFO.toPx() }
+    val gapPx = with(d) { ROWGAP.toPx() }
+    val cardPadPx = with(d) { 8.dp.toPx() }
+    val topPx = with(d) { 6.dp.toPx() }
+    val small = SMALL_H / H
+    fun act(i: Int, q: Float) = (1f - kotlin.math.abs(i - q)).coerceIn(0f, 1f)
+    fun scale(a: Float) = small + (1f - small) * a
+    fun h(i: Int, q: Float): Float { val a = act(i, q); return labelPx + hPx * scale(a) + cardPadPx + infoPx * a + gapPx }
+    fun y(i: Int, q: Float): Float {
+        val k = kotlin.math.floor(q).toInt()
+        val f = q - k
+        var yk = topPx - f * h(k, q)
+        if (i >= k) { for (j in k until i) yk += h(j, q) } else { for (j in i until k) yk -= h(j, q) }
+        return yk
+    }
+}
+
 @Composable
-private fun ActiveRow(r: FRow, sel: Int, state: LazyListState, @Suppress("UNUSED_PARAMETER") w: Dp, focused: Boolean, det: Details?, av: Availability?, mine: Set<String>) {
-    val t = r.s.items[sel]
-    Column(Modifier.fillMaxWidth()) {
+private fun Info(t: Title, det: Details?, av: Availability?, mine: Set<String>, modifier: Modifier) {
+    Column(modifier.padding(start = START + 4.dp).width(720.dp).height(INFO)) {
+        val genres = det?.genres?.take(2)?.joinToString(", ")?.ifEmpty { null }
+        val extent = when {
+            det == null -> null
+            t.m == "serie" && det.seasons > 0 -> "${det.seasons} Staffel${if (det.seasons == 1) "" else "n"}" + (if (det.episodes > 0) " · ${det.episodes} Folgen" else "")
+            else -> det.runtime.ifEmpty { null }
+        }
         Text(
-            listOfNotNull(r.g.title, r.s.label).joinToString("  ›  ") + (r.s.hint?.let { "  ·  $it" } ?: ""),
-            fontSize = 17.sp, fontWeight = FontWeight.Bold, color = C.ink, maxLines = 1,
-            modifier = Modifier.padding(start = START + 4.dp, bottom = 8.dp),
+            listOfNotNull(medLabel(t.m), genres, t.year.ifEmpty { null }, extent, t.rating?.let { "★ " + String.format(java.util.Locale.GERMANY, "%.1f", it) }, det?.cert?.ifEmpty { null }?.let { "FSK $it" })
+                .joinToString("  ·  "),
+            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        SlideRow(r.s.items, sel, focused)
-        // Infos unter der Reihe, linksbündig an der markierten Karte
-        Column(Modifier.padding(start = START + 4.dp, top = 8.dp).width(720.dp).height(118.dp)) {
-            val genres = det?.genres?.take(2)?.joinToString(", ")?.ifEmpty { null }
-            val extent = when {
-                det == null -> null
-                t.m == "serie" && det.seasons > 0 -> "${det.seasons} Staffel${if (det.seasons == 1) "" else "n"}" + (if (det.episodes > 0) " · ${det.episodes} Folgen" else "")
-                else -> det.runtime.ifEmpty { null }
-            }
-            Text(
-                listOfNotNull(medLabel(t.m), genres, t.year.ifEmpty { null }, extent, t.rating?.let { "★ " + String.format(java.util.Locale.GERMANY, "%.1f", it) }, det?.cert?.ifEmpty { null }?.let { "FSK $it" })
-                    .joinToString("  ·  "),
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            val services = av?.let { a ->
-                val l = (a.flat + a.free).groupBy { providerKeyOf(it.name) }.map { (k, g) -> (if (k in mine) "✓ " else "") + providerBase(g.minBy { it.name.length }.name) to (k in mine) }
-                    .sortedByDescending { it.second }.map { it.first }
-                if (l.isEmpty()) "Bei keinem Dienst im Abo" else l.joinToString("  ·  ")
-            } ?: " "
-            Text(services, fontSize = 13.sp, color = C.accent, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!t.why.isNullOrEmpty()) Text(
-                (if (t.ai) "✦ " else "↳ ") + t.why, fontSize = 14.sp, lineHeight = 18.sp, color = C.accent,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
-            )
-            Text(
-                det?.overview ?: "", fontSize = 14.sp, lineHeight = 19.sp, color = C.ink2,
-                maxLines = if (t.why.isNullOrEmpty()) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        Spacer(Modifier.height(10.dp))
+        val services = av?.let { a ->
+            val l = (a.flat + a.free).groupBy { providerKeyOf(it.name) }.map { (k, g) -> (if (k in mine) "✓ " else "") + providerBase(g.minBy { it.name.length }.name) to (k in mine) }
+                .sortedByDescending { it.second }.map { it.first }
+            if (l.isEmpty()) "Bei keinem Dienst im Abo" else l.joinToString("  ·  ")
+        } ?: " "
+        Text(services, fontSize = 13.sp, color = C.accent, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!t.why.isNullOrEmpty()) Text(
+            (if (t.ai) "✦ " else "↳ ") + t.why, fontSize = 14.sp, lineHeight = 18.sp, color = C.accent,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+        )
+        Text(
+            det?.overview ?: "", fontSize = 14.sp, lineHeight = 19.sp, color = C.ink2,
+            maxLines = if (t.why.isNullOrEmpty()) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
-@Composable
-private fun SmallRow(r: FRow, sel: Int, state: LazyListState, @Suppress("UNUSED_PARAMETER") w: Dp) {
-    LaunchedEffect(sel) { runCatching { state.scrollToItem(sel) } }
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).graphicsLayer { alpha = 0.6f }) {
-        Text(listOfNotNull(r.g.title, r.s.label).joinToString("  ›  "), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = C.ink2, maxLines = 1, modifier = Modifier.padding(start = START + 4.dp, bottom = 6.dp))
-        LazyRow(
-            state = state,
-            userScrollEnabled = false,
-            contentPadding = PaddingValues(start = START, end = 200.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            itemsIndexed(r.s.items, key = { _, it -> it.k }) { _, it ->
-                Box(Modifier.size(SMALL_H / 1.5f, SMALL_H).clip(RoundedCornerShape(8.dp)).background(C.surface)) {
-                    if (it.poster != null) AsyncImage(it.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
-    }
-}
 
 /**
- * Reihe mit flüssigem Übergang: eine einzige animierte Position p (Kommazahl) steuert Breite, Lage,
- * Helligkeit und Überblendung aller Karten. Alles passiert in den Phasen Layout/Zeichnen (kein Neuaufbau
- * pro Bild), Bilder haben feste Größen (kein Neuladen beim Aufziehen) → gleichmäßige 60 FPS.
+ * Reihe mit flüssigem Übergang: eine animierte Position p (Kommazahl) steuert Breite, Lage, Helligkeit
+ * und Überblendung aller Karten; act (0…1, aktive Reihe) steuert die Größe der ganzen Reihe.
+ * Alles passiert in Layout/Zeichnen (kein Neuaufbau pro Bild), Bilder haben feste Größen → gleichmäßige 60 FPS.
  */
 @Composable
-private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean) {
+private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean, wideOk: Boolean, g: Geo, act: () -> Float) {
     val pState = androidx.compose.animation.core.animateFloatAsState(
         sel.toFloat(), tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "p",
     )
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // Szenenbilder der nächsten Titel vorladen, damit sie beim Weiterblättern sofort da sind
-    LaunchedEffect(sel) {
+    LaunchedEffect(sel, wideOk) {
+        if (!wideOk) return@LaunchedEffect
         val loader = coil.Coil.imageLoader(ctx)
         for (i in sel - 1..sel + 3) items.getOrNull(i)?.backdrop?.let { loader.enqueue(coil.request.ImageRequest.Builder(ctx).data(it).build()) }
     }
@@ -272,18 +279,23 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean) {
     val widePx = with(density) { WIDE.toPx() }
     val gapPx = with(density) { 12.dp.toPx() }
     val startPx = with(density) { START.toPx() }
-    fun open(i: Int, p: Float) = (1f - kotlin.math.abs(i - p)).coerceIn(0f, 1f)
+    fun open(i: Int, p: Float) = (1f - kotlin.math.abs(i - p)).coerceIn(0f, 1f) * act()
     fun w(i: Int, p: Float) = posterPx + (widePx - posterPx) * open(i, p)
-    fun x(i: Int, p: Float): Float {
+    fun x(i: Int, p: Float, s: Float): Float {
         val k = kotlin.math.floor(p).toInt()
         val f = p - k
-        var xk = startPx - f * (w(k, p) + gapPx)
-        if (i >= k) { for (j in k until i) xk += w(j, p) + gapPx } else { for (j in i until k) xk -= w(j, p) + gapPx }
+        var xk = startPx - f * (w(k, p) * s + gapPx)
+        if (i >= k) { for (j in k until i) xk += w(j, p) * s + gapPx } else { for (j in i until k) xk -= w(j, p) * s + gapPx }
         return xk
     }
     val lo = (sel - 2).coerceAtLeast(0)
-    val hi = (sel + 8).coerceAtMost(items.lastIndex)
-    Box(Modifier.fillMaxWidth().height(H + 8.dp).clipToBounds()) {
+    val hi = (sel + 9).coerceAtMost(items.lastIndex)
+    Box(
+        Modifier.fillMaxWidth().clipToBounds().layout { m, c ->
+            val pl = m.measure(c)
+            layout(c.maxWidth, (g.hPx * g.scale(act()) + g.cardPadPx).toInt()) { pl.place(0, 0) }
+        },
+    ) {
         for (i in lo..hi) androidx.compose.runtime.key(items[i].k) {
             val t = items[i]
             val shape = RoundedCornerShape(10.dp)
@@ -291,8 +303,11 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean) {
                 Modifier
                     .graphicsLayer {
                         val p = pState.value
-                        translationX = x(i, p)
-                        translationY = 4.dp.toPx()
+                        val sc = g.scale(act())
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                        scaleX = sc; scaleY = sc
+                        translationX = x(i, p, sc)
+                        translationY = 4.dp.toPx() * sc
                         val o = open(i, p)
                         alpha = if (i < p) 0.35f + 0.65f * o else 0.8f + 0.2f * o
                     }
@@ -309,17 +324,14 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean) {
                     modifier = Modifier.align(Alignment.Center).requiredSize(POSTER, H),
                 )
                 else Text(t.title, fontSize = 12.sp, color = C.ink, modifier = Modifier.padding(8.dp))
-                // Szenenbild (Querformat, feste Größe) blendet über, solange die Karte (fast) markiert ist
-                if (kotlin.math.abs(i - sel) <= 1) Box(
+                // Szenenbild (Querformat, feste Größe) mit Titel-Schriftzug blendet über
+                if (wideOk && kotlin.math.abs(i - sel) <= 1) Box(
                     Modifier.align(Alignment.CenterStart).requiredSize(WIDE, H)
                         .graphicsLayer { alpha = open(i, pState.value) },
                 ) {
                     AsyncImage(t.backdrop ?: t.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)), startY = 200f)))
-                    Text(
-                        t.title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 10.dp).width(WIDE - 28.dp),
-                    )
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)), startY = 180f)))
+                    TitleLogo(t, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                 }
                 // Rahmen der markierten Karte, blendet mit
                 Box(Modifier.fillMaxSize().drawWithContent {
@@ -331,6 +343,19 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean) {
                     )
                 })
             }
+        }
+    }
+}
+
+/** Offizieller Schriftzug des Titels (TMDB-Logo), sonst der Titel als Text */
+@Composable
+private fun TitleLogo(t: Title, modifier: Modifier) {
+    val logo by androidx.compose.runtime.produceState<String?>(initialValue = "", t.k) { value = runCatching { Tmdb.logo(t) }.getOrNull() }
+    Box(modifier.width(WIDE * 0.55f).height(64.dp), contentAlignment = Alignment.BottomStart) {
+        when (val l = logo) {
+            "" -> Unit // lädt noch: nichts zeigen (kein Springen von Text zu Logo)
+            null -> Text(t.title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            else -> AsyncImage(l, t.title, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, modifier = Modifier.fillMaxSize())
         }
     }
 }

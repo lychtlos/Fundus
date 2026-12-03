@@ -93,6 +93,19 @@ object Tmdb {
         return d.optJSONArray("results")?.objects()?.mapNotNull { parse(mOf(type), it) } ?: emptyList()
     }
 
+    /** offizieller Titel-Schriftzug (Logo): deutsch bevorzugt, sonst englisch, sonst sprachneutral; null = keins */
+    private val logoCache = HashMap<String, String?>()
+    suspend fun logo(t: Title): String? {
+        logoCache[t.k]?.let { return it }
+        if (logoCache.containsKey(t.k)) return null
+        val r = runCatching { call("/${t.type}/${t.id}/images", mapOf("include_image_language" to "de,en,null", "language" to null), ttl = 7 * 24 * 3600_000L) }.getOrNull()
+        val logos = r?.optJSONArray("logos")?.objects().orEmpty().filter { !it.optString("file_path").endsWith(".svg") }
+        val pick = listOf("de", "en", "").firstNotNullOfOrNull { lang -> logos.firstOrNull { it.optString("iso_639_1").let { l -> if (lang.isEmpty()) l.isEmpty() || l == "null" else l == lang } } }
+        val url = pick?.optString("file_path")?.ifEmpty { null }?.let { IMG + "w500" + it }
+        if (r != null) logoCache[t.k] = url
+        return url
+    }
+
     /** einzelner Titel über die TMDB-ID */
     suspend fun byId(m: String, id: Int): Title? = runCatching { parse(m, call(if (m == "film") "/movie/$id" else "/tv/$id")) }.getOrNull()
 
