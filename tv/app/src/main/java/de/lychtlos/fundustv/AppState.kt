@@ -70,6 +70,9 @@ class AppState(ctx: Context) {
     var uiScale by mutableStateOf(prefs.getFloat("uiScale", 1f))
         private set
     fun setScale(v: Float) { uiScale = v; prefs.edit().putFloat("uiScale", v).apply() }
+    /** Layout: klassisch (Infobereich oben) oder Fokus (aktive Reihe mittig, Infos an der Karte) */
+    var focusLayout by mutableStateOf(prefs.getBoolean("focusLayout", false))
+    fun setFocusLayout(v: Boolean) { focusLayout = v; prefs.edit().putBoolean("focusLayout", v).apply() }
 
     /** Gewählte Dienste: mit Konto aus Fundus, sonst lokal auf dem Gerät. */
     val providers: List<Int>

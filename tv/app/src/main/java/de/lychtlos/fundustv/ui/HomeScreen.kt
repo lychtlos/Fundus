@@ -62,6 +62,10 @@ class HomeMemory {
     /** Merkliste: Dienst-Filter (Schlüssel, "-" = bei keinem Dienst) und Verfügbarkeit je Titel */
     var prov by mutableStateOf<String?>(null)
     val avail = androidx.compose.runtime.mutableStateMapOf<String, List<de.lychtlos.fundustv.data.Provider>>()
+    /** Fokus-Layout: aktive Reihe, markierter Titel je Reihe, Liste der Reihen */
+    var fRow by mutableStateOf(0)
+    val fSel = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    val fCol = LazyListState()
 }
 
 /** Genres eines Merklisten-Eintrags (TMDB-Serien-Doppelgenres aufgeteilt, wie in der Web-App) */
@@ -179,6 +183,7 @@ fun PageTitle(t: String, sub: String? = null) {
 /** Gemeinsames Gerüst: Kopf, Infobereich des fokussierten Titels, Reihen nach Bereichen. */
 @Composable
 fun Browse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Composable () -> Unit, empty: String) {
+    if (app.focusLayout) { FocusBrowse(app, mem, groups, header, empty); return }
     // Fokus-Infos in eigenem Zustand: ein Fokuswechsel zeichnet nur Infobereich und Hintergrund neu, nicht die Reihen
     val hs = remember { HeroState(mem.hero) }
     val firstFocus = remember { FocusRequester() }

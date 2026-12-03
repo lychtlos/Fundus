@@ -33,6 +33,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,8 +74,19 @@ import de.lychtlos.fundustv.data.Title
 import de.lychtlos.fundustv.data.Tmdb
 import kotlinx.coroutines.launch
 
+/** Detailseite; im Fokus-Layout alles etwa 18 % kleiner (Schrift, Abstände, Darsteller) */
 @Composable
 fun DetailScreen(app: AppState, start: Title) {
+    if (!app.focusLayout) { DetailBody(app, start); return }
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dens.density * 0.82f, dens.fontScale),
+    ) { DetailBody(app, start) }
+}
+
+@Composable
+private fun DetailBody(app: AppState, start: Title) {
+    val fm = app.focusLayout
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var d by remember(start.k) { mutableStateOf<Details?>(null) }
@@ -112,9 +124,16 @@ fun DetailScreen(app: AppState, start: Title) {
     }
 
     val glow by animateColorAsState(tint ?: C.bg, tween(600), label = "tint")
-    Box(Modifier.fillMaxSize().background(C.bg).background(Brush.verticalGradient(listOf(lerp(C.bg, glow, 0.38f), C.bg)))) {
+    Box(Modifier.fillMaxSize().background(if (fm) FOCUS_BG else C.bg).let { if (fm) it else it.background(Brush.verticalGradient(listOf(lerp(C.bg, glow, 0.38f), C.bg))) }) {
         val backdrop = t.backdrop
-        if (backdrop != null) {
+        if (fm && backdrop != null) {
+            // Fokus-Layout: Bild abgedunkelt und unscharf im Hintergrund
+            AsyncImage(
+                model = backdrop, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(28.dp).graphicsLayer { alpha = 0.32f },
+            )
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(FOCUS_BG.copy(alpha = 0.3f), FOCUS_BG.copy(alpha = 0.85f)))))
+        } else if (backdrop != null) {
             AsyncImage(
                 model = backdrop, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth(0.75f).fillMaxSize().align(Alignment.TopEnd),
@@ -125,10 +144,26 @@ fun DetailScreen(app: AppState, start: Title) {
         }
 
         // Google TV scrollt fokussierte Elemente standardmäßig weit nach oben (Handlung wäre abgeschnitten) – hier nur so weit wie nötig
+        val metaLine = listOfNotNull(
+            t.year.ifEmpty { null },
+            d?.runtime?.ifEmpty { null },
+            d?.genres?.take(3)?.joinToString(", ")?.ifEmpty { null },
+            t.rating?.let { "★ " + String.format(java.util.Locale.GERMANY, "%.1f", it) + " (TMDB)" },
+        ).joinToString("  ·  ")
+        Column(Modifier.fillMaxSize()) {
+        if (fm) Column(
+            Modifier.padding(start = 56.dp, top = 28.dp, end = 56.dp).width(900.dp)
+                .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 22.dp, vertical = 14.dp),
+        ) {
+            Text(if (t.m == "film") "FILM" else "SERIE", fontSize = 13.sp, letterSpacing = 2.sp, color = if (t.m == "film") C.film else C.serie, fontWeight = FontWeight.Bold)
+            Text(t.title, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(metaLine, fontSize = 16.sp, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides de.lychtlos.fundustv.ui.MinimalScroll) {
         LazyColumn(
             state = list,
-            contentPadding = PaddingValues(start = 56.dp, top = 48.dp, bottom = 48.dp),
+            contentPadding = PaddingValues(start = 56.dp, top = if (fm) 16.dp else 48.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -139,17 +174,13 @@ fun DetailScreen(app: AppState, start: Title) {
                         .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(18.dp))
                         .padding(horizontal = 22.dp, vertical = 18.dp),
                 ) {
-                    Text(if (t.m == "film") "FILM" else "SERIE", fontSize = 13.sp, letterSpacing = 2.sp, color = if (t.m == "film") C.film else C.serie, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(t.title, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(8.dp))
-                    val meta = listOfNotNull(
-                        t.year.ifEmpty { null },
-                        d?.runtime?.ifEmpty { null },
-                        d?.genres?.take(3)?.joinToString(", ")?.ifEmpty { null },
-                        t.rating?.let { "★ " + String.format(java.util.Locale.GERMANY, "%.1f", it) + " (TMDB)" },
-                    ).joinToString("  ·  ")
-                    Text(meta, fontSize = 16.sp, color = C.ink2)
+                    if (!fm) {
+                        Text(if (t.m == "film") "FILM" else "SERIE", fontSize = 13.sp, letterSpacing = 2.sp, color = if (t.m == "film") C.film else C.serie, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(t.title, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(8.dp))
+                        Text(metaLine, fontSize = 16.sp, color = C.ink2)
+                    }
                     val status = app.fundus.status(t.k)
                     (listOfNotNull(statusLabel(status), if (app.fundus.followed(t.k)) "Verfolgt" else null).joinToString(" · ").ifEmpty { null })?.let {
                         Spacer(Modifier.height(8.dp))
@@ -306,6 +337,7 @@ fun DetailScreen(app: AppState, start: Title) {
                     }
                 }
             }
+        }
         }
         }
     }
