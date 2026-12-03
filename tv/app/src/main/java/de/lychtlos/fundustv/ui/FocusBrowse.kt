@@ -62,6 +62,7 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import de.lychtlos.fundustv.AppState
 import de.lychtlos.fundustv.Screen
+import de.lychtlos.fundustv.Shelf
 import de.lychtlos.fundustv.data.Availability
 import de.lychtlos.fundustv.data.Details
 import de.lychtlos.fundustv.data.Title
