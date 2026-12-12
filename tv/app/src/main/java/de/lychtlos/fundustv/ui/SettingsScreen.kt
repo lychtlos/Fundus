@@ -57,10 +57,14 @@ fun SettingsScreen(app: AppState) {
     val mine = app.providers.toSet()
     // eigene Dienste zuerst, dann installierte, dann die wichtigsten übrigen
     val list = remember(app.allProviders, mine) {
-        app.allProviders.sortedWith(
+        // wichtige deutsche Dienste (u. a. Joyn, Mediatheken) immer anbieten, auch wenn TMDB sie weit hinten führt
+        val pin = listOf("joyn", "zdf", "ard", "rtl", "wow", "magenta", "arte", "3sat", "paramount", "apple tv", "disney", "netflix", "amazon prime", "mubi", "crunchyroll", "sky")
+        val sorted = app.allProviders.sortedWith(
             compareByDescending<de.lychtlos.fundustv.data.Provider> { it.id in mine }
                 .thenByDescending { Launcher.isInstalled(ctx, it) }
-        ).take(40)
+        )
+        val pinned = app.allProviders.filter { p -> pin.any { p.name.lowercase().startsWith(it) } && !p.name.contains("Channel", true) }
+        (sorted.take(40) + pinned).distinctBy { it.id }
     }
 
     LazyColumn(

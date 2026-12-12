@@ -289,15 +289,20 @@ query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, $
 
     suspend fun availability(t: Title): Availability {
         val d = call("/${t.type}/${t.id}/watch/providers", mapOf("language" to ""))
-        val de = d.optJSONObject("results")?.optJSONObject("DE") ?: return Availability()
+        val de = d.optJSONObject("results")?.optJSONObject("DE") ?: return Launcher.jwAvailability(t) ?: Availability()
         fun list(k: String) = de.optJSONArray(k)?.objects()?.map {
             Provider(it.optInt("provider_id"), it.optString("provider_name"), img(it.str("logo_path"), "w154"))
         } ?: emptyList()
-        return Availability(
+        val a = Availability(
             flat = list("flatrate"),
             free = (list("free") + list("ads")).distinctBy { it.id },
             rent = (list("rent") + list("buy")).distinctBy { it.id },
         )
+        // TMDB kennt kein Abo-/Gratis-Angebot (oft bei Mediatheken): bei JustWatch nachsehen
+        if (a.flat.isEmpty() && a.free.isEmpty()) {
+            Launcher.jwAvailability(t)?.let { j -> if (j.flat.isNotEmpty() || j.free.isNotEmpty()) return a.copy(flat = j.flat, free = j.free) }
+        }
+        return a
     }
 
     /** Letzte und nächste Folge einer Serie: (Datum, Staffel, Folge, Name) */

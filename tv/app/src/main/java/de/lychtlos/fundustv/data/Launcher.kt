@@ -76,6 +76,35 @@ query GetSuggestedTitles(${'$'}country: Country!, ${'$'}language: Language!, ${'
   }
 }"""
 
+    /**
+     * Verfügbarkeit laut JustWatch (Ersatz, wenn TMDB nichts kennt – z. B. Mediatheken wie ZDF bei der „heute-show“).
+     * null = JustWatch kennt den Titel nicht.
+     */
+    private val jwAvCache = HashMap<String, Availability?>()
+    suspend fun jwAvailability(t: Title): Availability? {
+        if (jwAvCache.containsKey(t.k)) return jwAvCache[t.k]
+        val node = runCatching { jwNode(t) }.getOrNull()
+        val offers = node?.optJSONArray("offers")?.objects().orEmpty()
+        fun of(vararg types: String) = offers.filter { it.optString("monetizationType") in types }
+            .mapNotNull { o -> o.optJSONObject("package")?.let { Provider(it.optInt("packageId"), it.optString("clearName"), null) } }
+            .distinctBy { providerKeyOf(it.name) }
+        val a = node?.let { Availability(flat = of("FLATRATE"), free = of("FREE", "ADS"), rent = of("RENT", "BUY")) }
+        jwAvCache[t.k] = a
+        return a
+    }
+
+    private suspend fun jwNode(t: Title): JSONObject? {
+        val vars = JSONObject().put("country", "DE").put("language", "de").put("first", 8)
+            .put("filter", JSONObject().put("searchQuery", t.title))
+        val r = Http.postJson("https://apis.justwatch.com/graphql", JSONObject().put("query", JW_QUERY).put("variables", vars))
+        val edges = r.optJSONObject("data")?.optJSONObject("popularTitles")?.optJSONArray("edges")?.objects() ?: emptyList()
+        val wantType = if (t.m == "film") "MOVIE" else "SHOW"
+        return edges.map { it.optJSONObject("node") ?: JSONObject() }.firstOrNull { n ->
+            n.optString("objectType") == wantType &&
+                n.optJSONObject("content")?.optJSONObject("externalIds")?.optString("tmdbId") == t.id.toString()
+        }
+    }
+
     private suspend fun jwOffers(t: Title): List<Pair<Provider, String>> {
         jwCache[t.k]?.let { return it }
         val vars = JSONObject().put("country", "DE").put("language", "de").put("first", 8)
