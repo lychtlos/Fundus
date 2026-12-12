@@ -92,6 +92,7 @@ fun DiscoverScreen(app: AppState, mem: HomeMemory) {
 
     Browse(
         app = app, mem = mem, groups = groups,
+        actions = { FChip(selected = false, onClick = { app.go(de.lychtlos.fundustv.Screen.Tonight) }) { Text("☾ Heute Abend", fontSize = 14.sp) } },
         header = {
             Row(Modifier.padding(start = 8.dp, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf("alle" to "Alles", "serie" to "Serien", "film" to "Filme").forEach { (id, l) ->
@@ -149,6 +150,7 @@ fun WatchScreen(app: AppState, mem: HomeMemory) {
     }.filter { it.shelves.isNotEmpty() }
     Browse(
         app = app, mem = mem, groups = groups,
+        actions = { FChip(selected = false, onClick = { app.go(de.lychtlos.fundustv.Screen.Planner) }) { Text("Abo-Planer", fontSize = 14.sp) } },
         header = {
             Column {
                 PageTitle("Merkliste")
@@ -183,5 +185,5 @@ fun PageTitle(t: String, sub: String? = null) {
 /** Gemeinsames Gerüst: Kopf, Infobereich des fokussierten Titels, Reihen nach Bereichen. */
 /** Reihen-Ansicht (Fokus-Layout wie bei Netflix) */
 @Composable
-fun Browse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Composable () -> Unit, empty: String) =
-    FocusBrowse(app, mem, groups, header, empty)
+fun Browse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Composable () -> Unit, empty: String, actions: (@Composable () -> Unit)? = null) =
+    FocusBrowse(app, mem, groups, header, empty, actions)

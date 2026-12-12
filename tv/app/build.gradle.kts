@@ -70,6 +70,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.zxing:core:3.5.3")
+    // Reihen auf dem Startbildschirm (Google TV / Projectivy)
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
     // vorkompilierte Profile der Compose-Bibliotheken: flüssigeres Scrollen schon ab dem ersten Start
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

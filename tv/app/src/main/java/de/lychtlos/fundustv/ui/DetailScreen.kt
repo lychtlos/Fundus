@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.ThumbDown
@@ -248,7 +250,7 @@ private fun DetailBody(app: AppState, start: Title) {
                                 Text(p.name + if (!installed) " · nicht installiert" else "", fontSize = 15.sp)
                             }
                             val onClick: () -> Unit = {
-                                scope.launch { Launcher.open(ctx, p, t)?.let { app.say(it) } }
+                                scope.launch { app.markPlayed(t); Launcher.open(ctx, p, t)?.let { app.say(it) } }
                             }
                             if (own) Button(onClick = onClick, modifier = mod) { content() }
                             else OutlinedButton(onClick = onClick, modifier = mod) { content() }
@@ -256,7 +258,7 @@ private fun DetailBody(app: AppState, start: Title) {
                     }
                     if (Launcher.tivimateInstalled(ctx)) {
                         OutlinedButton(
-                            onClick = { Launcher.tivimate(ctx, t)?.let { app.say(it) } },
+                            onClick = { app.markPlayed(t); Launcher.tivimate(ctx, t)?.let { app.say(it) } },
                             modifier = Modifier.padding(top = 10.dp).let { if (av != null && watchable.isEmpty()) it.focusRequester(firstBtn) else it },
                         ) { Text("In TiviMate suchen", fontSize = 15.sp) }
                     }
@@ -277,6 +279,8 @@ private fun DetailBody(app: AppState, start: Title) {
                 val fol = app.fundus.followed(t.k)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (t.m == "serie") ActionButton(if (fol) Icons.Filled.PlayCircle else Icons.Outlined.PlayCircle, if (fol) "Verfolgt" else "Verfolgen", fol) { app.toggleFol(t) }
+                    val fav = app.fundus.fav(t.k)
+                    ActionButton(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, if (fav) "Favorit" else "Favorit", fav) { app.toggleFav(t) }
                     ActionButton(
                         if (watch) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, if (watch) "Gemerkt" else "Merken", watch,
                         if (av != null && watchable.isEmpty() && !Launcher.tivimateInstalled(ctx)) Modifier.focusRequester(firstBtn) else Modifier,
@@ -445,7 +449,7 @@ private fun Episodes(t: Title, seasons: List<Pair<Int, Int>>, last: Int, cert: S
             else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = 6.dp, end = 56.dp, top = 10.dp, bottom = 16.dp)) {
                 items(L, key = { "${it.s}-${it.e}" }) { e ->
                     EpisodeCard(e, e.date.isNotEmpty() && e.date > today, onPlay = if (tivi) ({
-                        Launcher.tivimate(ctx, t, de.lychtlos.fundustv.data.Helper.Ep(e.s, e.e, e.name))?.let { app.say(it) }
+                        app.markPlayed(t); Launcher.tivimate(ctx, t, de.lychtlos.fundustv.data.Helper.Ep(e.s, e.e, e.name))?.let { app.say(it) }
                     }) else null)
                 }
             }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,7 @@ import de.lychtlos.fundustv.Tab
 class Memories {
     val discover = HomeMemory()
     val watch = HomeMemory()
+    val favs = HomeMemory()
     val search = SearchMemory()
 }
 
@@ -185,6 +187,8 @@ fun Shell(app: AppState, mem: Memories) {
                                 is de.lychtlos.fundustv.Screen.Detail -> androidx.compose.runtime.key(s.title.k, d) { DetailScreen(app, s.title) }
                                 is de.lychtlos.fundustv.Screen.Provider -> androidx.compose.runtime.key("pv" + s.id, d) { ProviderScreen(app, s) }
                                 is de.lychtlos.fundustv.Screen.Person -> androidx.compose.runtime.key("p" + s.id, d) { PersonScreen(app, s) }
+                                de.lychtlos.fundustv.Screen.Planner -> PlannerScreen(app)
+                                de.lychtlos.fundustv.Screen.Tonight -> TonightScreen(app)
                             }
                         }
                     }
@@ -218,6 +222,7 @@ fun MainScreen(app: AppState, mem: Memories) {
                 Tab.Watch -> WatchScreen(app, mem.watch)
                 Tab.News -> NewsScreen(app)
                 Tab.Follow -> FollowScreen(app)
+                Tab.Favs -> FavScreen(app, mem.favs)
                 Tab.Settings -> SettingsScreen(app)
             }
         }
@@ -227,6 +232,7 @@ fun MainScreen(app: AppState, mem: Memories) {
 private fun iconOf(t: Tab): ImageVector = when (t) {
     Tab.Discover -> Icons.Filled.Home
     Tab.Search -> Icons.Filled.Search
+    Tab.Favs -> Icons.Filled.Star
     Tab.Watch -> Icons.Filled.Bookmark
     Tab.News -> Icons.Filled.Notifications
     Tab.Follow -> Icons.Filled.PlayCircle
@@ -261,7 +267,7 @@ private fun Rail(app: AppState, railReq: FocusRequester, contentReq: () -> Focus
             if (open) Brand(24) else Text("F.", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = C.accent)
         }
         Spacer(Modifier.height(4.dp))
-        val main = listOf(Tab.Discover, Tab.Search, Tab.Watch, Tab.News, Tab.Follow)
+        val main = listOf(Tab.Discover, Tab.Search, Tab.Favs, Tab.Watch, Tab.News, Tab.Follow)
         main.forEach { t -> RailItem(app, t, open, count(app, t), req = if (app.tab == t) railReq else null, toContent = enterContent) }
         // eigene Dienste: Logos, zwei pro Reihe über die ganze Breite; Varianten („with Ads“) nur einmal.
         // Klick öffnet den Katalog des Dienstes. Bereich scrollt, wenn der Platz nicht reicht.

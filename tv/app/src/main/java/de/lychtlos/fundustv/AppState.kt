@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
 sealed interface Screen {
     data object Main : Screen
     data object Login : Screen
+    data object Planner : Screen
+    data object Tonight : Screen
     data class Detail(val title: Title) : Screen
     data class Person(val id: Int, val name: String, val photo: String?) : Screen
     data class Provider(val id: Int, val name: String, val logo: String?) : Screen
@@ -32,7 +34,7 @@ sealed interface Screen {
 
 /** Menüpunkte wie in der Smartphone-App. */
 enum class Tab(val label: String) {
-    Discover("Entdecken"), Search("Suchen"), Watch("Merkliste"), News("Neuerscheinungen"), Follow("Verfolgt"), Settings("Einstellungen")
+    Discover("Entdecken"), Search("Suchen"), Favs("Favoriten"), Watch("Merkliste"), News("Neuerscheinungen"), Follow("Verfolgt"), Settings("Einstellungen")
 }
 
 /** Eine Reihe auf dem Bildschirm. m = "serie"/"film" (für die Trennung nach Bereich), hint = kurze Erklärung, warum diese Titel. */
@@ -277,6 +279,35 @@ class AppState(ctx: Context) {
                 say(e.message ?: "Speichern fehlgeschlagen")
             }
         }
+    }
+
+    fun toggleFav(t: Title) {
+        if (user == null) { say("Erst mit Fundus verbinden"); return }
+        val on = !fundus.fav(t.k)
+        scope.launch {
+            try {
+                Fundus.setFav(t, on)
+                fundus = Fundus.data
+                say(if (on) "Zu Favoriten hinzugefügt" else "Aus Favoriten entfernt")
+                onDataChanged?.invoke()
+            } catch (e: Exception) {
+                say(e.message ?: "Speichern fehlgeschlagen")
+            }
+        }
+    }
+    /** nach Änderungen an Merkliste/Favoriten (z. B. Startbildschirm-Reihen aktualisieren) */
+    var onDataChanged: (() -> Unit)? = null
+    /** zuletzt in einer Streaming-App gestarteter Titel (für „Wie war …?“ nach der Rückkehr) */
+    var played: Pair<Title, Long>? = null
+    var rateAsk by mutableStateOf<Title?>(null)
+    fun markPlayed(t: Title) { played = t to System.currentTimeMillis() }
+    /** nach Rückkehr: war lange genug weg (≥ 8 min) → kurz nach der Bewertung fragen */
+    fun checkRate() {
+        val (t, at) = played ?: return
+        val away = System.currentTimeMillis() - at
+        if (away < 8 * 60_000L) return
+        played = null
+        if (away < 8 * 3600_000L && fundus.status(t.k) == "watch" || away < 8 * 3600_000L && fundus.status(t.k) == null) rateAsk = t
     }
 
     fun toggleFol(t: Title) {

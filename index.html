@@ -605,10 +605,10 @@ function save(){
 const KEEP=['fol','nr','k','m','id','title','sub','year','img','genres','gids','link','authors','subjects','seasons','demo','src','gq','authorName','tk','fyid','rating','votes','orig','gslugs','released','tba'];
 function strip(it){const o={};KEEP.forEach(f=>{if(it[f]!==undefined)o[f]=it[f]});return o}
 /* Status (Merkliste, Bewertung …) und „Verfolgen“ (fol) sind unabhängig: ein Eintrag bleibt, solange eins davon gesetzt ist */
-function setStatus(it,st){const prev=S.items[it.k]?{...S.items[it.k]}:null;S.del=S.del||{};const fol=prev&&prev.fol;
-  if(!st&&!fol){delete S.items[it.k];S.del[it.k]=Date.now()}else{const o={...strip(it),status:st||undefined,ts:Date.now()};if(fol)o.fol=true;else delete o.fol;if(!st)delete o.status;S.items[it.k]=o;delete S.del[it.k]}save();return prev}
+function setStatus(it,st){const prev=S.items[it.k]?{...S.items[it.k]}:null;S.del=S.del||{};const fol=prev&&prev.fol;const fav=prev&&prev.fav;
+  if(!st&&!fol&&!fav){delete S.items[it.k];S.del[it.k]=Date.now()}else{const o={...strip(it),status:st||undefined,ts:Date.now()};if(fol)o.fol=true;else delete o.fol;if(fav){o.fav=true;if(prev.favTs)o.favTs=prev.favTs}if(!st)delete o.status;S.items[it.k]=o;delete S.del[it.k]}save();return prev}
 function setFol(it,on){const prev=S.items[it.k]?{...S.items[it.k]}:null;S.del=S.del||{};
-  if(!on&&!(prev&&prev.status)){delete S.items[it.k];S.del[it.k]=Date.now()}else{const o={...strip(it),...(prev||{}),ts:Date.now()};if(on)o.fol=true;else delete o.fol;S.items[it.k]=o;delete S.del[it.k]}save();return prev}
+  if(!on&&!(prev&&(prev.status||prev.fav))){delete S.items[it.k];S.del[it.k]=Date.now()}else{const o={...strip(it),...(prev||{}),ts:Date.now()};if(on)o.fol=true;else delete o.fol;S.items[it.k]=o;delete S.del[it.k]}save();return prev}
 const isFolK=k=>!!(S.items[k]&&S.items[k].fol);
 const folList=()=>Object.values(S.items).filter(x=>x.m==='serie'&&x.fol).sort((a,b)=>b.ts-a.ts);
 /* alter Status 'follow' → Flag */

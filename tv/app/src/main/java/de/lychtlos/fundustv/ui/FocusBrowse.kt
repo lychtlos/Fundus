@@ -90,7 +90,7 @@ private class FRow(val g: Group, val s: Shelf)
  * links/rechts = Titel davor/danach, ganz oben geht es zum Filter, ganz links ins Menü.
  */
 @Composable
-fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Composable () -> Unit, empty: String) {
+fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Composable () -> Unit, empty: String, actions: (@Composable () -> Unit)? = null) {
     val rows = groups.flatMap { g -> g.shelves.filter { it.items.isNotEmpty() }.map { FRow(g, it) } }
     val ri = mem.fRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
     val cur = rows.getOrNull(ri)
@@ -127,6 +127,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
             if (app.stack.size == 1) Text(app.tab.label, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = C.ink)
             Spacer(Modifier.width(16.dp))
             FChip(selected = showFilter, onClick = { showFilter = !showFilter }) { Text(if (showFilter) "Filter ▴" else "Filter ▾", fontSize = 14.sp) }
+            if (actions != null) { Spacer(Modifier.width(10.dp)); actions() }
             Spacer(Modifier.width(16.dp))
             if (cur != null) Text(
                 "${idx + 1} / ${cur.s.items.size}",
@@ -237,7 +238,7 @@ private fun Info(t: Title, det: Details?, av: Availability?, mine: Set<String>, 
             else -> det.runtime.ifEmpty { null }
         }
         Text(
-            listOfNotNull(medLabel(t.m), genres, t.year.ifEmpty { null }, extent, t.rating?.let { "★ " + String.format(java.util.Locale.GERMANY, "%.1f", it) }, det?.cert?.ifEmpty { null }?.let { "FSK $it" })
+            listOfNotNull(t.title, medLabel(t.m), genres, t.year.ifEmpty { null }, extent, t.rating?.let { "★ " + String.format(java.util.Locale.GERMANY, "%.1f", it) }, det?.cert?.ifEmpty { null }?.let { "FSK $it" })
                 .joinToString("  ·  "),
             fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )

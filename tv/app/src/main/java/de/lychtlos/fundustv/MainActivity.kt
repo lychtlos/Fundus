@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 
 private val DPAD = setOf(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -91,6 +92,17 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Startbildschirm-Reihen (Google TV / Projectivy) nachziehen, wenn sich Favoriten, Tipps oder Merkliste ändern
+        lifecycleScope.launch {
+            androidx.compose.runtime.snapshotFlow { app.fundus }.collectLatest { f ->
+                delay(4000)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    de.lychtlos.fundustv.data.HomeChannels.sync(applicationContext, f.favorites(), f.tips, f.watchlist())
+                }
+            }
+        }
+        handleLink(intent)
+
         setContent {
             val base = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * app.uiScale, base.fontScale)) {
@@ -103,6 +115,7 @@ class MainActivity : ComponentActivity() {
                     // (kein Durchscheinen des dunklen Hintergrunds). Vorwärts von rechts, zurück von links.
                     de.lychtlos.fundustv.ui.Shell(app, mems)
                     de.lychtlos.fundustv.ui.UpdateDialog(app)
+                    de.lychtlos.fundustv.ui.RateDialog(app)
                     var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) } // Startanimation bei jedem Kaltstart (auch wenn die letzte Seite wiederhergestellt wird)
                     if (splash) Splash(ready = app.ready) { splash = false }
                     val msg = app.toast
@@ -125,6 +138,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLink(intent)
+    }
+
+    /** Karte auf dem Startbildschirm: fundus://title/serie/1234 öffnet den Titel, fundus://tab/fav den Bereich */
+    private fun handleLink(i: android.content.Intent?) {
+        val u = i?.data ?: return
+        if (u.scheme != "fundus") return
+        lifecycleScope.launch {
+            while (!app.ready) delay(100)
+            when (u.host) {
+                "title" -> {
+                    val m = u.pathSegments.getOrNull(0) ?: return@launch
+                    val id = u.pathSegments.getOrNull(1)?.toIntOrNull() ?: return@launch
+                    val t = app.fundus.items["$m:$id"]?.let { de.lychtlos.fundustv.data.FundusData.itemToTitle(it) }
+                        ?: de.lychtlos.fundustv.data.Tmdb.byId(m, id) ?: return@launch
+                    app.toTab(app.tab)
+                    app.go(Screen.Detail(t))
+                }
+                "tab" -> app.toTab(when (u.pathSegments.getOrNull(0) ?: u.lastPathSegment) {
+                    "fav" -> de.lychtlos.fundustv.Tab.Favs
+                    "watch" -> de.lychtlos.fundustv.Tab.Watch
+                    else -> de.lychtlos.fundustv.Tab.Discover
+                })
+            }
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         app.saveLast()
@@ -134,6 +177,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         KeepAlive.start(this)
         de.lychtlos.fundustv.data.Helper.note?.let { app.say(it); de.lychtlos.fundustv.data.Helper.note = null }
+        app.checkRate()
         // erster Start oder lange Pause: alles neu laden; sonst nur prüfen, ob sich das Konto geändert hat
         if (System.currentTimeMillis() - app.lastFull > 30 * 60 * 1000L) app.refresh()
         else app.checkRemote()

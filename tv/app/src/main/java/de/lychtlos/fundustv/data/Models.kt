@@ -81,6 +81,10 @@ data class FundusData(
     }
 
     fun status(k: String): String? = items[k]?.get("status") as? String
+    /** Favoriten (Flag fav): Titel, zu denen man immer wieder zurückkehrt */
+    fun fav(k: String): Boolean = items[k]?.get("fav") == true
+    fun favorites(): List<Title> = items.values.filter { it["fav"] == true }.mapNotNull { itemToTitle(it) }
+        .sortedByDescending { (items[it.k]?.get("favTs") as? Number)?.toLong() ?: 0L }
     fun followed(k: String): Boolean = items[k]?.get("fol") == true || items[k]?.get("status") == "follow"
 
     /** Verfolgte Serien, neueste zuerst. */

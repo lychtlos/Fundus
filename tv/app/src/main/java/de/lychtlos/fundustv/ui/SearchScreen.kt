@@ -163,7 +163,12 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
 
     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
     // Suchfeld fest oben (nicht in der Liste: dort verlor es auf dem TV Fokus und Tastatur)
-    Box(Modifier.padding(start = 40.dp, end = 48.dp, top = 26.dp, bottom = 6.dp)) {
+    // Sprachsuche: Mikrofon der Fernbedienung über die Spracherkennung des Systems
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { q = it }
+    }
+    val ctxV = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.foundation.layout.Row(Modifier.padding(start = 40.dp, end = 48.dp, top = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
             Modifier.fillMaxWidth(0.7f)
                 .border(2.dp, if (focused) C.accent else C.line, RoundedCornerShape(10.dp))
@@ -179,6 +184,14 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
                 modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused = it.isFocused },
             )
         }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
+        FChip(selected = false, onClick = {
+            val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Titel sagen …")
+            runCatching { voice.launch(i) }.onFailure { android.widget.Toast.makeText(ctxV, "Spracheingabe auf diesem Gerät nicht verfügbar", android.widget.Toast.LENGTH_SHORT).show() }
+        }) { Text("🎤 Sprechen", fontSize = 16.sp) }
             }
     LazyVerticalGrid(
         state = mem.grid,
