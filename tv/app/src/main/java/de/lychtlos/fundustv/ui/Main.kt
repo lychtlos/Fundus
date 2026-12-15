@@ -78,6 +78,7 @@ class Memories {
  */
 @Composable
 fun Shell(app: AppState, mem: Memories) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val rail = app.screen != de.lychtlos.fundustv.Screen.Login
     val railReq = remember { FocusRequester() }
     val baseReq = remember { FocusRequester() }
@@ -98,7 +99,16 @@ fun Shell(app: AppState, mem: Memories) {
     androidx.compose.runtime.DisposableEffect(Unit) {
         app.onLeaveBase = { runCatching { baseReq.saveFocusedChild() } }
         app.recoverFocus = enterContent
-        onDispose { app.onLeaveBase = null; app.recoverFocus = null }
+        // nach Klick im Menü: Menü schließen, Fokus auf das erste Element der neuen Seite
+        app.afterNav = {
+            scope.launch {
+                kotlinx.coroutines.delay(220)
+                val e = app.entry
+                runCatching { if (e != null) e.requestFocus() else if (app.stack.size > 1) overReq.requestFocus() else baseReq.requestFocus() }
+            }
+        }
+        app.openRail = { runCatching { railReq.requestFocus() } }
+        onDispose { app.onLeaveBase = null; app.recoverFocus = null; app.afterNav = null; app.openRail = null }
     }
     // zurück auf der Hauptseite: Fokus an die alte Stelle (außer das Menü hat ihn)
     LaunchedEffect(overlay) { if (!overlay && !app.railFocused) runCatching { baseReq.requestFocus() } }
@@ -180,7 +190,15 @@ fun Shell(app: AppState, mem: Memories) {
                                 runCatching { pageReq.requestFocus() }
                             }
                         }
-                        Box(Modifier.fillMaxSize().background(C.bg).onFocusChanged { pageHas = it.hasFocus }.focusRequester(pageReq).focusGroup()) {
+                        val openedAt = remember { System.currentTimeMillis() }
+                        Box(
+                            Modifier.fillMaxSize().background(C.bg)
+                                .onPreviewKeyEvent { e ->
+                                    val ok = e.key == androidx.compose.ui.input.key.Key.DirectionCenter || e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter
+                                    ok && System.currentTimeMillis() - openedAt < 1200
+                                }
+                                .onFocusChanged { pageHas = it.hasFocus }.focusRequester(pageReq).focusGroup(),
+                        ) {
                             when (s) {
                                 de.lychtlos.fundustv.Screen.Main -> Unit
                                 de.lychtlos.fundustv.Screen.Login -> LoginScreen(app)
@@ -297,7 +315,7 @@ private fun Rail(app: AppState, railReq: FocusRequester, contentReq: () -> Focus
                 }
             }
         }
-        RailItem(app, Tab.Settings, open, null, label = app.user?.name?.ifEmpty { null } ?: Tab.Settings.label, req = if (app.tab == Tab.Settings) railReq else null, toContent = enterContent)
+        RailItem(app, Tab.Settings, open, null, label = Tab.Settings.label, req = if (app.tab == Tab.Settings) railReq else null, toContent = enterContent)
     }
 }
 
@@ -325,7 +343,7 @@ private fun count(app: AppState, t: Tab): Int? = when (t) {
 private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: String = t.label, req: androidx.compose.ui.focus.FocusRequester? = null, toContent: (() -> Unit)? = null) {
     val sel = app.tab == t
     Surface(
-        onClick = { app.toTab(t) },
+        onClick = { app.toTab(t); app.afterNav?.invoke() },
         modifier = Modifier.fillMaxWidth().height(46.dp).let { if (req != null) it.focusRequester(req) else it }.toContentOnRight(toContent),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
@@ -355,7 +373,7 @@ private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: Strin
 @Composable
 private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz: androidx.compose.ui.unit.Dp, toContent: (() -> Unit)?) {
     Surface(
-        onClick = { app.go(de.lychtlos.fundustv.Screen.Provider(p.id, p.name, p.logo)) },
+        onClick = { app.go(de.lychtlos.fundustv.Screen.Provider(p.id, p.name, p.logo)); app.afterNav?.invoke() },
         modifier = Modifier.size(sz).toContentOnRight(toContent),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(sz / 6)),
         colors = ClickableSurfaceDefaults.colors(containerColor = C.surface, focusedContainerColor = C.ink),

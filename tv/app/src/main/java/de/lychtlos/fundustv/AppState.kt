@@ -78,6 +78,14 @@ class AppState(ctx: Context) {
     var railFocused by mutableStateOf(false)
     /** Notanker: Fokus zurück auf die sichtbare Seite holen (wenn Pfeiltasten ins Leere gehen) */
     var recoverFocus: (() -> Unit)? = null
+    /** nach Navigation über das Menü: Fokus in die neue Seite */
+    var afterNav: (() -> Unit)? = null
+    /** Menü per Code öffnen (Pfeil links lange halten) */
+    var openRail: (() -> Unit)? = null
+    /** Einstieg der aktuellen Reihen-Seite (Steuerfläche), null = Seite ohne Reihen */
+    var entry: androidx.compose.ui.focus.FocusRequester? = null
+    /** Bereich frisch über das Menü geöffnet → beim ersten Element beginnen */
+    var freshTab = false
 
     /** Gewählte Dienste: mit Konto aus Fundus, sonst lokal auf dem Gerät. */
     val providers: List<Int>
@@ -86,14 +94,14 @@ class AppState(ctx: Context) {
 
     /** wird aufgerufen, bevor die erste Unterseite über die Hauptseite gelegt wird (Fokus merken) */
     var onLeaveBase: (() -> Unit)? = null
-    fun go(s: Screen) { if (stack.size == 1) onLeaveBase?.invoke(); stack.add(s) }
+    fun go(s: Screen) { if (stack.size == 1) onLeaveBase?.invoke(); entry = null; stack.add(s) }
     fun back(): Boolean {
         if (stack.size <= 1) return false
         stack.removeAt(stack.lastIndex); return true
     }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Tab.Discover }
     /** Menüpunkt aus jeder Seite heraus: Unterseiten schließen, Bereich öffnen */
-    fun toTab(t: Tab) { while (stack.size > 1) stack.removeAt(stack.lastIndex); open(t) }
+    fun toTab(t: Tab) { while (stack.size > 1) stack.removeAt(stack.lastIndex); entry = null; freshTab = true; open(t) }
     fun open(t: Tab) {
         tab = t
         if (t == Tab.News || t == Tab.Follow) loadReleases()

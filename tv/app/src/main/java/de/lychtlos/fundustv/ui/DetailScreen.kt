@@ -46,6 +46,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -322,7 +324,7 @@ private fun DetailBody(app: AppState, start: Title) {
             val people = d?.people.orEmpty()
             if (people.isNotEmpty()) {
                 item {
-                    Column {
+                    Column(if (similar.isEmpty()) Modifier.stopDown() else Modifier) {
                         Text("Besetzung", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = C.ink, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 56.dp, top = 8.dp, bottom = 8.dp)) {
                             items(people, key = { it.name + it.role }) { p -> PersonCard(p) { if (p.id > 0) app.go(Screen.Person(p.id, p.name, p.photo)) } }
@@ -333,7 +335,7 @@ private fun DetailBody(app: AppState, start: Title) {
 
             if (similar.isNotEmpty()) {
                 item {
-                    Column {
+                    Column(Modifier.stopDown()) {
                         Text("Ähnlich", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = C.ink, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(start = 6.dp, end = 56.dp, top = 12.dp, bottom = 16.dp)) {
                             items(similar, key = { it.k }) { s ->
@@ -491,3 +493,8 @@ private fun EpisodeCard(e: de.lychtlos.fundustv.data.Episode, future: Boolean, o
         }
     }
 }
+
+/** letzte Reihe der Seite: Pfeil runter ins Leere abfangen (sonst rutscht der Fokus ins Unsichtbare) */
+private fun Modifier.stopDown(): Modifier = this.then(Modifier.onPreviewKeyEvent { e ->
+    e.key == androidx.compose.ui.input.key.Key.DirectionDown
+})

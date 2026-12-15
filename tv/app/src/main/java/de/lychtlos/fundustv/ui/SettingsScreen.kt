@@ -53,18 +53,26 @@ fun SettingsScreen(app: AppState) {
     val ctx = LocalContext.current
     val first = remember { FocusRequester() }
     val may = LocalMayFocus.current
-    LaunchedEffect(Unit) { if (may()) runCatching { first.requestFocus() } }
+    @Suppress("UNUSED_VARIABLE") val unused = may
     val mine = app.providers.toSet()
     // eigene Dienste zuerst, dann installierte, dann die wichtigsten übrigen
-    val list = remember(app.allProviders, mine) {
+    // installierte Dienst-Apps einmal im Hintergrund ermitteln (früher bei jedem Vergleich → 2–3 s Verzögerung)
+    var installed by remember { androidx.compose.runtime.mutableStateOf(emptySet<Int>()) }
+    LaunchedEffect(app.allProviders) {
+        installed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { app.allProviders.filter { Launcher.isInstalled(ctx, it) }.map { it.id }.toSet() }
+    }
+    val list = remember(app.allProviders, mine, installed) {
         // wichtige deutsche Dienste (u. a. Joyn, Mediatheken) immer anbieten, auch wenn TMDB sie weit hinten führt
         val pin = listOf("joyn", "zdf", "ard", "rtl", "wow", "magenta", "arte", "3sat", "paramount", "apple tv", "disney", "netflix", "amazon prime", "mubi", "crunchyroll", "sky")
-        val sorted = app.allProviders.sortedWith(
+        // Kanal-Varianten („… Amazon Channel“, „… Apple TV Channel“) und Werbe-/Basis-Tarife weglassen (außer gewählt)
+        val variant = Regex("(?i)channel|with ads|\\bbasic\\b|\\bstandard\\b")
+        val clean = app.allProviders.filter { it.id in mine || !variant.containsMatchIn(it.name) }
+        val sorted = clean.sortedWith(
             compareByDescending<de.lychtlos.fundustv.data.Provider> { it.id in mine }
-                .thenByDescending { Launcher.isInstalled(ctx, it) }
+                .thenByDescending { it.id in installed }
         )
-        val pinned = app.allProviders.filter { p -> pin.any { p.name.lowercase().startsWith(it) } && !p.name.contains("Channel", true) }
-        (sorted.take(40) + pinned).distinctBy { it.id }
+        val pinned = clean.filter { p -> pin.any { p.name.lowercase().startsWith(it) } }
+        (sorted.take(36) + pinned).distinctBy { it.id }
     }
 
     LazyColumn(
@@ -121,7 +129,7 @@ fun SettingsScreen(app: AppState) {
                                 AsyncImage(p.logo, null, Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)))
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Text(p.name + if (Launcher.isInstalled(ctx, p)) "  · installiert" else "", fontSize = 14.sp)
+                            Text(p.name + if (p.id in installed) "  · installiert" else "", fontSize = 14.sp)
                         }
                     }
                 }

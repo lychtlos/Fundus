@@ -100,6 +100,11 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
     val ctrl = remember { FocusRequester() }
     var ctrlFocused by remember { mutableStateOf(false) }
     val may = LocalMayFocus.current
+    androidx.compose.runtime.DisposableEffect(ctrl) {
+        app.entry = ctrl
+        if (app.freshTab && app.stack.size == 1) { mem.fRow = 0; mem.fSel.clear(); app.freshTab = false }
+        onDispose { if (app.entry === ctrl) app.entry = null }
+    }
     // Fokus auf die Steuerfläche, sobald die Seite steht (nur wenn er nicht schon im Filter/Menü ist)
     LaunchedEffect(Unit) { delay(150); if (may() && !app.railFocused) runCatching { ctrl.requestFocus() } }
 
