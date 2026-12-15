@@ -334,6 +334,13 @@ class AppState(ctx: Context) {
         }
     }
 
+    /** ausgeblendete Dienste (nur auf diesem Gerät): erscheinen nicht mehr in der Auswahl */
+    var hiddenProviders by mutableStateOf(prefs.getStringSet("hiddenProv", emptySet())!!.mapNotNull { it.toIntOrNull() }.toSet())
+    fun toggleHidden(id: Int) {
+        hiddenProviders = if (id in hiddenProviders) hiddenProviders - id else hiddenProviders + id
+        prefs.edit().putStringSet("hiddenProv", hiddenProviders.map { it.toString() }.toSet()).apply()
+    }
+
     fun toggleProvider(id: Int) {
         val cur = providers.toMutableList()
         if (id in cur) cur.remove(id) else cur.add(id)

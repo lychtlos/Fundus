@@ -48,9 +48,9 @@ class MainActivity : ComponentActivity() {
      * Fokus auf die sichtbare Seite zurückholen statt „nichts geht mehr“.
      */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        // Pfeil links lange halten (≥ 1,5 s): Menü öffnen, egal wo man ist
+        // Pfeil links lange halten (≥ 0,6 s): Menü öffnen, egal wo man ist
         if (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT && event.action == android.view.KeyEvent.ACTION_DOWN &&
-            event.repeatCount > 0 && event.eventTime - event.downTime >= 1500 && ::app.isInitialized
+            event.repeatCount > 0 && event.eventTime - event.downTime >= 600 && ::app.isInitialized
         ) {
             if (!app.railFocused) app.openRail?.invoke()
             return true

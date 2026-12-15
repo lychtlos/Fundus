@@ -14,10 +14,12 @@ fun FChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) = FilterChip(
     selected = selected,
     onClick = onClick,
+    onLongClick = onLongClick,
     modifier = modifier,
     leadingIcon = leadingIcon,
     colors = FilterChipDefaults.colors(

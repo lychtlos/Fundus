@@ -61,7 +61,11 @@ fun SettingsScreen(app: AppState) {
     LaunchedEffect(app.allProviders) {
         installed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { app.allProviders.filter { Launcher.isInstalled(ctx, it) }.map { it.id }.toSet() }
     }
-    val list = remember(app.allProviders, mine, installed) {
+    var showHidden by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val hidden = app.hiddenProviders
+    // Einstieg nach Klick im Menü: erster Knopf der Seite
+    androidx.compose.runtime.DisposableEffect(first) { app.entry = first; onDispose { if (app.entry === first) app.entry = null } }
+    val list0 = remember(app.allProviders, mine, installed) {
         // wichtige deutsche Dienste (u. a. Joyn, Mediatheken) immer anbieten, auch wenn TMDB sie weit hinten führt
         val pin = listOf("joyn", "zdf", "ard", "rtl", "wow", "magenta", "arte", "3sat", "paramount", "apple tv", "disney", "netflix", "amazon prime", "mubi", "crunchyroll", "sky")
         // Kanal-Varianten („… Amazon Channel“, „… Apple TV Channel“) und Werbe-/Basis-Tarife weglassen (außer gewählt)
@@ -72,8 +76,9 @@ fun SettingsScreen(app: AppState) {
                 .thenByDescending { it.id in installed }
         )
         val pinned = clean.filter { p -> pin.any { p.name.lowercase().startsWith(it) } }
-        (sorted.take(36) + pinned).distinctBy { it.id }
+        (sorted.take(60) + pinned).distinctBy { it.id }
     }
+    val list = if (showHidden) list0 else list0.filter { it.id !in hidden || it.id in mine }
 
     LazyColumn(
         Modifier.fillMaxSize().background(C.bg),
@@ -111,6 +116,8 @@ fun SettingsScreen(app: AppState) {
 
         item { Section("Streamingdienste") }
         item {
+            Text("OK = abonniert an/aus · lange drücken = Dienst ausblenden" + if (hidden.isNotEmpty()) " (${hidden.size} ausgeblendet)" else "", color = C.ink2, fontSize = 14.sp)
+            Spacer(Modifier.height(8.dp))
             if (list.isEmpty()) Text("Lädt …", color = C.ink2)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 list.forEachIndexed { i, p ->
@@ -121,6 +128,10 @@ fun SettingsScreen(app: AppState) {
                     FChip(
                         selected = sel,
                         onClick = { app.toggleProvider(p.id) },
+                        onLongClick = {
+                            app.toggleHidden(p.id)
+                            app.say(if (p.id in app.hiddenProviders) "${p.name} ausgeblendet" else "${p.name} wieder eingeblendet")
+                        },
                         modifier = if (app.user == null && !Auth.configured && i == 0) Modifier.focusRequester(first) else Modifier,
                         leadingIcon = check,
                     ) {
@@ -129,9 +140,12 @@ fun SettingsScreen(app: AppState) {
                                 AsyncImage(p.logo, null, Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)))
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Text(p.name + if (p.id in installed) "  · installiert" else "", fontSize = 14.sp)
+                            Text(p.name + (if (p.id in installed) "  · installiert" else "") + (if (p.id in hidden) "  · ausgeblendet" else ""), fontSize = 14.sp)
                         }
                     }
+                }
+                if (hidden.isNotEmpty()) FChip(selected = showHidden, onClick = { showHidden = !showHidden }) {
+                    Text(if (showHidden) "Ausgeblendete verbergen" else "Ausgeblendete zeigen (${hidden.size})", fontSize = 14.sp)
                 }
             }
         }
