@@ -161,6 +161,8 @@ private fun DetailBody(app: AppState, start: Title) {
             Text(if (t.m == "film") "FILM" else "SERIE", fontSize = 13.sp, letterSpacing = 2.sp, color = if (t.m == "film") C.film else C.serie, fontWeight = FontWeight.Bold)
             Text(t.title, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(metaLine, fontSize = 16.sp, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Release-Radar: neue Folge/Staffel bzw. Kino-/Digitalstart, sofort aus den Detaildaten
+            d?.radar?.forEach { Text("✦ $it", fontSize = 16.sp, color = C.accent, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides de.lychtlos.fundustv.ui.MinimalScroll) {
         LazyColumn(
@@ -207,7 +209,7 @@ private fun DetailBody(app: AppState, start: Title) {
                             dd.networks.takeIf { it.isNotEmpty() }?.joinToString(", "),
                         ).joinToString("  ·  ")
                         if (info.isNotEmpty()) { Spacer(Modifier.height(6.dp)); Text(info, fontSize = 14.sp, color = C.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                        if (dd.nextEpisode.isNotEmpty()) { Spacer(Modifier.height(4.dp)); Text("Nächste Folge: " + dd.nextEpisode, fontSize = 14.sp, color = C.accent, fontWeight = FontWeight.SemiBold) }
+                        if (!fm && dd.nextEpisode.isNotEmpty()) { Spacer(Modifier.height(4.dp)); Text("Nächste Folge: " + dd.nextEpisode, fontSize = 14.sp, color = C.accent, fontWeight = FontWeight.SemiBold) }
                     }
                     Spacer(Modifier.height(10.dp))
                     // Handlung: fokussierbar (damit man zurück nach oben kommt), OK zeigt den ganzen Text

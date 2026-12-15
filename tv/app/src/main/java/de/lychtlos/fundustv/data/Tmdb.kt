@@ -264,7 +264,36 @@ query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, $
             val dt = e.str("air_date")?.split("-")?.let { p -> if (p.size == 3) p[2] + "." + p[1] + "." + p[0] else null } ?: return@let ""
             "S" + e.optInt("season_number").toString().padStart(2, '0') + "E" + e.optInt("episode_number").toString().padStart(2, '0') + " am " + dt
         } ?: ""
+        // Release-Radar aus den ohnehin geladenen Daten
+        val today = java.time.LocalDate.now()
+        fun fmt(iso: String): String? = runCatching {
+            val d0 = java.time.LocalDate.parse(iso.take(10))
+            val n = java.time.temporal.ChronoUnit.DAYS.between(today, d0)
+            val rel = when { n == 0L -> "heute"; n == 1L -> "morgen"; n > 1 -> "in $n Tagen"; n == -1L -> "gestern"; else -> "vor ${-n} Tagen" }
+            "%02d.%02d.%d · %s".format(d0.dayOfMonth, d0.monthValue, d0.year, rel)
+        }.getOrNull()
+        fun days(iso: String) = runCatching { java.time.temporal.ChronoUnit.DAYS.between(today, java.time.LocalDate.parse(iso.take(10))) }.getOrDefault(-9999L)
+        fun ep(e: JSONObject) = "S" + e.optInt("season_number").toString().padStart(2, '0') + "E" + e.optInt("episode_number").toString().padStart(2, '0')
+        val radar = mutableListOf<String>()
+        if (t.m == "serie") {
+            d.optJSONObject("next_episode_to_air")?.let { e -> e.str("air_date")?.let { a -> fmt(a)?.let { f ->
+                radar += (if (e.optInt("episode_number") == 1) "Neue Staffel startet" else "Nächste Folge") + " " + ep(e) + " · " + f } } }
+            d.optJSONObject("last_episode_to_air")?.let { e -> e.str("air_date")?.let { a -> if (days(a) >= -45) fmt(a)?.let { f ->
+                radar += (if (e.optInt("episode_number") == 1) "Neue Staffel gestartet" else "Neue Folge erschienen") + " " + ep(e) + " · " + f } } }
+        } else {
+            val de = d.optJSONObject("release_dates")?.optJSONArray("results")?.objects()?.firstOrNull { it.optString("iso_3166_1") == "DE" }
+            val first = HashMap<Int, String>()
+            de?.optJSONArray("release_dates")?.objects()?.forEach { r ->
+                val ty = r.optInt("type").let { if (it == 2) 3 else it }
+                val dt = r.optString("release_date").take(10)
+                if (ty in setOf(3, 4) && dt.length == 10 && (first[ty] == null || dt < first[ty]!!)) first[ty] = dt
+            }
+            listOf(3 to "Kinostart", 4 to "Digital erhältlich").forEach { (ty, l) ->
+                first[ty]?.let { dt -> if (days(dt) in -84..365) fmt(dt)?.let { radar += "$l · $it" } }
+            }
+        }
         return Details(
+            radar = radar,
             title = base.copy(why = t.why, poster = base.poster ?: t.poster),
             overview = d.str("overview") ?: "",
             runtime = runtime,

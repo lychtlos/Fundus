@@ -1,4 +1,6 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0E1412"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Fundus"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style></head><body>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0E1412"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Fundus"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}.dt-radar{display:flex;flex-direction:column;gap:6px;margin:0 0 14px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
+.dt-radar div{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.dt-radar b{color:var(--accent)}.dt-radar small{color:var(--ink-2);margin-left:auto}
+</style></head><body>
 <title>Fundus</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1231,12 +1233,16 @@ async function detailFor0(it){
     if(m==='film'){
       const dir=(d.credits&&d.credits.crew||[]).filter(c=>c.job==='Director').map(c=>c.name);
       let ds={};try{ds=await movieDatesDE(it.id)}catch(e){}
+      var radar=[3,4].filter(t=>ds[t]&&dayDiff(ds[t])>=-84&&dayDiff(ds[t])<=365).map(t=>({label:REL_T[t],date:ds[t]}));
       facts.push(['Erschienen',fmtDate(d.release_date)],['Kinostart (DE)',fmtDate(ds[3])],['Digital (DE)',fmtDate(ds[4])],['Laufzeit',fmtMin(d.runtime)],['Genres',(d.genres||[]).map(g=>g.name).join(', ')],['Regie',dir.join(', ')],['Originaltitel',d.original_title!==d.title?d.original_title:'']);
       people=(d.credits&&d.credits.cast||[]).slice(0,12).map(c=>({pid:c.id,name:c.name,role:c.character,img:c.profile_path?TMDB_IMG+'w185'+c.profile_path:null}));
     }else{
       facts.push(['Erstausstrahlung',fmtDate(d.first_air_date)],['Status',TV_STATUS[d.status]||d.status],['Umfang',(d.number_of_seasons||0)+' Staffeln · '+(d.number_of_episodes||0)+' Folgen'],['Sender',(d.networks||[]).map(n=>n.name).join(', ')],['Idee',(d.created_by||[]).map(c=>c.name).join(', ')],['Genres',(d.genres||[]).map(g=>g.name).join(', ')],['Originaltitel',d.original_name!==d.name?d.original_name:'']);
       people=(d.aggregate_credits&&d.aggregate_credits.cast||[]).slice(0,12).map(c=>({pid:c.id,name:c.name,role:(c.roles&&c.roles[0]&&c.roles[0].character)||'',img:c.profile_path?TMDB_IMG+'w185'+c.profile_path:null}));
       const rows=[];const nx=d.next_episode_to_air,ls=d.last_episode_to_air;
+      var radar=[];
+      if(nx&&nx.air_date)radar.push({label:nx.episode_number===1?'Neue Staffel startet':'Nächste Folge',text:epCode(nx.season_number,nx.episode_number)+(nx.name?' · '+nx.name:''),date:nx.air_date});
+      if(ls&&ls.air_date&&dayDiff(ls.air_date)>=-45)radar.push({label:ls.episode_number===1?'Neue Staffel gestartet':'Neue Folge erschienen',text:epCode(ls.season_number,ls.episode_number)+(ls.name?' · '+ls.name:''),date:ls.air_date});
       if(nx)rows.push({t:'Nächste: '+epCode(nx.season_number,nx.episode_number)+(nx.name?' · '+nx.name:''),sub:fmtDate(nx.air_date)});
       if(ls)rows.push({t:'Zuletzt: '+epCode(ls.season_number,ls.episode_number)+(ls.name?' · '+ls.name:''),sub:fmtDate(ls.air_date)});
       if(rows.length)sections.push({title:'Folgen',rows});
@@ -1245,7 +1251,7 @@ async function detailFor0(it){
       var fsk=(((d.content_ratings||{}).results||[]).find(r=>r.iso_3166_1==='DE')||{}).rating||'';
       if(fsk)facts.splice(2,0,['Altersfreigabe','FSK '+fsk]);
     }
-    return {backdrop:d.backdrop_path?TMDB_IMG+'w780'+d.backdrop_path:null,tagline:d.tagline,overview,facts,people,trailer:vids[0]?{key:vids[0].key,name:vids[0].name}:null,seasons:typeof seasons!=='undefined'?seasons:null,lastSeason:m==='serie'&&d.last_episode_to_air?d.last_episode_to_air.season_number:null,sections};
+    return {radar:typeof radar!=='undefined'?radar:[],backdrop:d.backdrop_path?TMDB_IMG+'w780'+d.backdrop_path:null,tagline:d.tagline,overview,facts,people,trailer:vids[0]?{key:vids[0].key,name:vids[0].name}:null,seasons:typeof seasons!=='undefined'?seasons:null,lastSeason:m==='serie'&&d.last_episode_to_air?d.last_episode_to_air.season_number:null,sections};
   }
   if(m==='musik'){
     if(!isDz(it)){
@@ -1369,6 +1375,20 @@ function renderPerson(){
   el.hidden=false;document.body.style.overflow='hidden';
   ['film','serie'].forEach(m=>{const its=d&&d[m]?d[m].slice(0,30).map(x=>x.it).filter(i=>!AV.has(i.k)):[];if(its.length&&!needsKey(m))ensureAv(m,its)});
 }
+/* Release-Radar oben auf der Detailseite: Filme/Serien sofort aus den Detaildaten (keine Extra-Abfrage),
+   alles andere aus dem letzten Neuerscheinungen-Check; sonst Knopf „Neuerscheinungen prüfen“ */
+function radarHtml(D,it,d){
+  const fresh=e=>{const x=String(e.date);return x.length===4?+x>=new Date().getFullYear():dayDiff(x)>=-84};
+  const cached=((ui.rel&&ui.rel.list)||((relLoad()||{}).list)||[]).filter(e=>e.src&&e.src.k===it.k&&fresh(e));
+  const seen=new Set();const L=[...(d.radar||[]),...cached,...(D.radar||[])].filter(e=>{const key=e.label+'|'+e.date;if(seen.has(key))return false;seen.add(key);return true})
+    .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const when=x=>{x=String(x);if(x.length===4)return x;const n=dayDiff(x);return fmtDate(x)+' · '+(n===0?'heute':n===1?'morgen':n>1?'in '+n+' Tagen':n===-1?'gestern':'vor '+(-n)+' Tagen')};
+  if(L.length)return '<div class="dt-radar">'+L.map(e=>'<div><b>✦ '+esc(e.label||'Neu')+'</b>'+(e.text?' '+esc(e.text):'')+'<small>'+esc(when(e.date))+'</small></div>').join('')+'</div>';
+  if(isFS(it.m))return '';
+  if(D.radarBusy)return '<p class="note">Prüfe Neuerscheinungen …</p>';
+  if(D.radarDone)return '<p class="note">Keine aktuellen Neuerscheinungen.</p>';
+  return adapter(it.m)&&adapter(it.m).releases?'<button class="btn ghost" data-act="dRadar">'+IC.bell+'Neuerscheinungen prüfen</button>':'';
+}
 function renderDetail(){
   const D=ui.detail;const el=$('#sheet');if(!D)return;
   if(D.person){renderPerson();return}
@@ -1382,6 +1402,7 @@ function renderDetail(){
   if(!d&&!D.err)main='<div class="skel" style="height:200px"></div>';
   if(D.err)main='<p class="err">Details konnten nicht geladen werden: '+esc(D.err)+'</p>';
   if(d){
+    main+=radarHtml(D,it,d);
     if(d.tagline)main+='<p class="dt-tag">'+esc(d.tagline)+'</p>';
     const gde=it.m==='game'&&S.ai&&S.ai.gtx&&S.ai.gtx[it.k];
     if(gde)main+='<p class="dt-ov">'+esc(gde)+'</p><p class="note">✦ übersetzt</p>';
@@ -2368,6 +2389,8 @@ const ACT={
     try{history.replaceState({tab:ui.tab,med:ui.med},'')}catch(e){}render();window.scrollTo({top:0})},
   wlG(b){ui.wlG=b.dataset.g||null;render()},
   wlP(b){ui.wlP=b.dataset.p||null;render()},
+  async dRadar(){const D=ui.detail;if(!D||D.radarBusy)return;const it=S.items[D.k]?{...D.it,...S.items[D.k]}:D.it;const A=adapter(it.m);if(!A||!A.releases)return;
+    D.radarBusy=true;renderDetail();try{D.radar=(await timeout(A.releases(it),25000)).map(e=>({...e,src:it}))}catch(e){D.radar=[]}D.radarBusy=false;D.radarDone=true;if(ui.detail===D)renderDetail()},
   medAll(){ui.med='alle';if(ui.tab==='suchen'&&ui.gs)ui.gs.m='alle';render()},
   drTab(b){const t=b.dataset.tab;ui.drawer=false;doCloseDrawer();ui.tab=t;try{history.replaceState({tab:ui.tab,med:ui.med},'')}catch(e){}render();window.scrollTo({top:0})},
   gsF(b){const G=ui.gs;if(!G)return;const f=gsF(G);const k=b.dataset.k,v=b.dataset.v;

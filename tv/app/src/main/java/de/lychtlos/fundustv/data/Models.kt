@@ -52,6 +52,8 @@ data class Details(
     val seasonList: List<Pair<Int, Int>> = emptyList(),      // (Staffel, Folgen), Specials am Ende
     val lastSeason: Int = 1,
     val networks: List<String> = emptyList(),
+    /** Release-Radar für die Detailseite (aus denselben Daten, keine Extra-Abfrage): z. B. „Neue Folge S02E03 · 18.12.2026 · in 3 Tagen“ */
+    val radar: List<String> = emptyList(),
 )
 
 data class Episode(val s: Int, val e: Int, val name: String, val overview: String, val english: Boolean, val runtime: Int, val rating: Double?, val date: String, val still: String?)
