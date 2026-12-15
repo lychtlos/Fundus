@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import kotlinx.coroutines.launch
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.draw.drawWithContent
@@ -101,7 +102,7 @@ fun Shell(app: AppState, mem: Memories) {
         app.recoverFocus = enterContent
         // nach Klick im Menü: Menü schließen, Fokus auf das erste Element der neuen Seite
         app.afterNav = {
-            scope.launch {
+            kotlinx.coroutines.CoroutineScope(scope.coroutineContext).launch {
                 kotlinx.coroutines.delay(220)
                 val e = app.entry
                 runCatching { if (e != null) e.requestFocus() else if (app.stack.size > 1) overReq.requestFocus() else baseReq.requestFocus() }
