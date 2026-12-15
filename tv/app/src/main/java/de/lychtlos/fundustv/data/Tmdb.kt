@@ -278,8 +278,8 @@ query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, $
         if (t.m == "serie") {
             d.optJSONObject("next_episode_to_air")?.let { e -> e.str("air_date")?.let { a -> fmt(a)?.let { f ->
                 radar += (if (e.optInt("episode_number") == 1) "Neue Staffel startet" else "Nächste Folge") + " " + ep(e) + " · " + f } } }
-            d.optJSONObject("last_episode_to_air")?.let { e -> e.str("air_date")?.let { a -> if (days(a) >= -45) fmt(a)?.let { f ->
-                radar += (if (e.optInt("episode_number") == 1) "Neue Staffel gestartet" else "Neue Folge erschienen") + " " + ep(e) + " · " + f } } }
+            d.optJSONObject("last_episode_to_air")?.let { e -> e.str("air_date")?.let { a -> fmt(a)?.let { f ->
+                radar += (if (days(a) < -45) "Zuletzt erschienen" else if (e.optInt("episode_number") == 1) "Neue Staffel gestartet" else "Neue Folge erschienen") + " " + ep(e) + " · " + f } } }
         } else {
             val de = d.optJSONObject("release_dates")?.optJSONArray("results")?.objects()?.firstOrNull { it.optString("iso_3166_1") == "DE" }
             val first = HashMap<Int, String>()
