@@ -59,6 +59,8 @@ class HomeMemory {
     var focusKey: String? = null
     var hero: Title? = null
     var genre by mutableStateOf<String?>(null)
+    /** Art-Filter oben: alle | serie | film | doku */
+    var kind by mutableStateOf("alle")
     /** Merkliste: Dienst-Filter (Schlüssel, "-" = bei keinem Dienst) und Verfügbarkeit je Titel */
     var prov by mutableStateOf<String?>(null)
     val avail = androidx.compose.runtime.mutableStateMapOf<String, List<de.lychtlos.fundustv.data.Provider>>()
@@ -75,33 +77,53 @@ fun itemGenres(app: AppState, t: Title): List<String> = (app.fundus.items[t.k]?.
 fun medColor(m: String) = if (m == "film") C.film else C.serie
 fun medLabel(m: String) = if (m == "film") "Film" else "Serie"
 
+/** Dokumentation (TMDB-Genre 99) – eigene Kategorie „Doku“ neben Serien und Filmen */
+fun isDoc(t: Title) = 99 in t.gids || t.genres.any { it.startsWith("Dokument") || it == "Documentary" }
+
+/**
+ * Reihen nach Art trennen: Dokus aus Serien/Filmen in eine eigene Gruppe „Dokus“ (gleichnamige Reihen zusammengelegt).
+ * kind: alle (Serien, Filme, Dokus in dieser Reihenfolge) | serie | film | doku
+ */
+fun splitKinds(groups: List<Group>, kind: String): List<Group> {
+    val docs = mutableListOf<Shelf>()
+    val main = groups.map { g ->
+        g.copy(shelves = g.shelves.map { s ->
+            val d = s.items.filter(::isDoc)
+            if (d.isNotEmpty()) docs += s.copy(items = d)
+            s.copy(items = s.items.filterNot(::isDoc))
+        }.filter { it.items.isNotEmpty() })
+    }.filter { it.shelves.isNotEmpty() }
+    val docShelves = docs.groupBy { it.label }.map { (_, l) -> l.first().copy(id = "doc-" + l.first().id, items = l.flatMap { it.items }.distinctBy { it.k }, m = null) }
+    val doc = if (docShelves.isEmpty()) null else Group("doku", "Dokus", docShelves)
+    val ordered = main.sortedBy { when (it.m) { "serie" -> 0; "film" -> 1; else -> 2 } } + listOfNotNull(doc)
+    return when (kind) {
+        "serie", "film" -> ordered.filter { it.m == kind }
+        "doku" -> listOfNotNull(doc)
+        else -> ordered
+    }
+}
+
 /** Gruppe von Reihen mit großer, farbiger Überschrift (Serien / Filme). */
 data class Group(val m: String?, val title: String?, val shelves: List<Shelf>)
 
 /** Startseite: Bereichswahl wie im Menü der Smartphone-App, Serien und Filme klar getrennt. */
 @Composable
 fun DiscoverScreen(app: AppState, mem: HomeMemory) {
-    val groups = when (app.med) {
+    val groups = when (mem.kind) {
         "alle" -> listOf("serie", "film").map { m ->
             // pro Bereich die wichtigsten Reihen
             val s = app.shelves.filter { it.m == m }
             Group(m, if (m == "serie") "Serien" else "Filme", (s.filter { !it.id.startsWith("cat-") }.take(3) + s.filter { it.id.startsWith("cat-") }.take(1)))
         }
-        else -> listOf(Group(app.med, null, app.shelves.filter { it.m == app.med }))
+        "doku" -> listOf("serie", "film").map { m -> Group(m, null, app.shelves.filter { it.m == m }) }
+        else -> listOf(Group(mem.kind, null, app.shelves.filter { it.m == mem.kind }))
     }.filter { it.shelves.isNotEmpty() }
 
     Browse(
         app = app, mem = mem, groups = groups,
         actions = { FChip(selected = false, onClick = { app.go(de.lychtlos.fundustv.Screen.Tonight) }) { Text("☾ Heute Abend", fontSize = 14.sp) } },
-        header = {
-            Row(Modifier.padding(start = 8.dp, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf("alle" to "Alles", "serie" to "Serien", "film" to "Filme").forEach { (id, l) ->
-                    FChip(selected = app.med == id, onClick = { app.med = id; mem.focusKey = null }) {
-                        Text(l, fontSize = 15.sp)
-                    }
-                }
-            }
-        },
+        header = null,
+        kinds = true,
         empty = when {
             app.loading -> "Lädt …"
             app.error != null -> app.error!!
@@ -150,6 +172,7 @@ fun WatchScreen(app: AppState, mem: HomeMemory) {
     }.filter { it.shelves.isNotEmpty() }
     Browse(
         app = app, mem = mem, groups = groups,
+        kinds = true,
         actions = { FChip(selected = false, onClick = { app.go(de.lychtlos.fundustv.Screen.Planner) }) { Text("Abo-Planer", fontSize = 14.sp) } },
         header = {
             Column {
@@ -185,5 +208,5 @@ fun PageTitle(t: String, sub: String? = null) {
 /** Gemeinsames Gerüst: Kopf, Infobereich des fokussierten Titels, Reihen nach Bereichen. */
 /** Reihen-Ansicht (Fokus-Layout wie bei Netflix) */
 @Composable
-fun Browse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Composable () -> Unit, empty: String, actions: (@Composable () -> Unit)? = null) =
-    FocusBrowse(app, mem, groups, header, empty, actions)
+fun Browse(app: AppState, mem: HomeMemory, groups: List<Group>, header: (@Composable () -> Unit)?, empty: String, actions: (@Composable () -> Unit)? = null, kinds: Boolean = false) =
+    FocusBrowse(app, mem, groups, header, empty, actions, kinds)

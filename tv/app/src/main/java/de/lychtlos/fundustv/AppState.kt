@@ -242,6 +242,8 @@ class AppState(ctx: Context) {
                 else Tmdb.discover(type, prov, free, minVotes = 15, extra = mapOf("air_date.gte" to yearAgo))
             })
             catalog += Triple("Beliebt bei Deinen Diensten", "meistgesehen in Deinen Abos", suspend { Tmdb.discover(type, prov, free) })
+            catalog += Triple("Dokus bei Deinen Diensten", "Dokumentation in Deinen Abos", suspend { Tmdb.discover(type, prov, free, extra = mapOf("with_genres" to "99")) })
+            catalog += Triple("Ausgezeichnete Dokus", "Dokumentation, top bewertet", suspend { Tmdb.discover(type, prov, free, sort = "vote_average.desc", minVotes = if (m == "film") 150 else 40, extra = mapOf("with_genres" to "99")) })
             prov.take(4).forEach { id ->
                 val n = names[id] ?: "Dienst $id"
                 catalog += Triple("Top bei $n", "in Deinem Abo", suspend { Tmdb.discover(type, listOf(id), free) })

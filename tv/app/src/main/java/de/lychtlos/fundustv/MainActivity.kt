@@ -112,7 +112,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val base = androidx.compose.ui.platform.LocalDensity.current
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * app.uiScale, base.fontScale)) {
+            // Handy: TV-Ansicht nachbilden – Bildschirmbreite = 960 dp wie am Fernseher (1080p bei Dichte 2)
+            val phone = remember { de.lychtlos.fundustv.ui.isPhone(this@MainActivity) }
+            val widthPx = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp * base.density }
+            val dens = if (phone) widthPx / 960f else base.density * app.uiScale
+            Box(Modifier.fillMaxSize()) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dens, if (phone) 1f else base.fontScale)) {
             FundusTheme {
                 BackHandler(enabled = app.stack.size > 1) { app.back() }
                 // Zurück auf einer Unterseite des Menüs führt zu „Entdecken“
@@ -143,7 +148,9 @@ class MainActivity : ComponentActivity() {
             }
             }
         }
-    }
+        if (phone) de.lychtlos.fundustv.ui.PhoneRemote(Modifier.align(Alignment.BottomEnd).padding(10.dp))
+            }
+        }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)

@@ -80,7 +80,7 @@ private val SORTS = listOf("popularity" to "Beliebt", "new" to "Neueste", "ratin
 /** Zustand der Suche, bleibt beim Wechsel zur Detailseite erhalten. */
 class SearchMemory {
     var query: String = ""
-    var kind by mutableStateOf("alle")          // alle | serie | film
+    var kind by mutableStateOf("alle")          // alle | serie | film | doku
     var genre by mutableStateOf<Genre?>(null)
     var years by mutableIntStateOf(0)
     var rating by mutableStateOf(0.0)
@@ -115,7 +115,7 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
             // Suchbegriff: Treffer, dann Filter anwenden
             val gids = mem.genre?.let { g -> listOfNotNull(g.movie, g.tv) }.orEmpty()
             Tmdb.search(q.trim(), page).filter { t ->
-                (mem.kind == "alle" || t.m == mem.kind) &&
+                (mem.kind == "alle" || (mem.kind == "doku" && isDoc(t)) || (t.m == mem.kind && !isDoc(t))) &&
                     (gids.isEmpty() || t.gids.any { it in gids }) &&
                     (mem.rating <= 0 || (t.rating ?: 0.0) >= mem.rating) &&
                     (y.second == null || t.year >= y.second!!.take(4)) && (y.third == null || (t.year.isNotEmpty() && t.year <= y.third!!.take(4)))
@@ -129,7 +129,9 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
                     val sort = when (mem.sort) { "new" -> "$dateKey.desc"; "rating" -> "vote_average.desc"; else -> "popularity.desc" }
                     val minVotes = when (mem.sort) { "rating" -> if (type == "movie") 400 else 150; else -> if (type == "movie") 80 else 30 }
                     val extra = mutableMapOf<String, String?>("page" to page.toString())
-                    g?.let { extra["with_genres"] = it.toString() }
+                    // Doku: nur Genre 99; Serien/Filme: Dokus ausschließen (eigene Kategorie)
+                    extra["with_genres"] = listOfNotNull(g?.toString(), if (mem.kind == "doku") "99" else null).joinToString(",").ifEmpty { null }
+                    if (mem.kind == "serie" || mem.kind == "film") extra["without_genres"] = "99"
                     mem.genre?.lang?.let { extra["with_original_language"] = it }
                     y.second?.let { extra["$dateKey.gte"] = it }
                     (y.third ?: if (mem.sort == "new") java.time.LocalDate.now().toString() else null)?.let { extra["$dateKey.lte"] = it }
@@ -137,11 +139,8 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
                     runCatching { Tmdb.discover(type, if (mem.mine) prov else emptyList(), free, sort = sort, minVotes = minVotes, extra = extra) }.getOrDefault(emptyList())
                 }
             }.map { it.await() }
-            // Serien und Filme abwechselnd
-            if (lists.size == 2) {
-                val (a, b) = lists
-                (0 until maxOf(a.size, b.size)).flatMap { i -> listOfNotNull(a.getOrNull(i), b.getOrNull(i)) }
-            } else lists.first()
+            // Alle: erst Serien, dann Filme, dann Dokus
+            if (mem.kind == "alle") lists.flatten().sortedBy { if (isDoc(it)) 2 else if (it.m == "serie") 0 else 1 } else lists.flatten()
         }
     }
 
@@ -203,7 +202,7 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
     ) {
         val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope) -> GridItemSpan = { GridItemSpan(it.maxLineSpan) }
         item(span = full) {
-            ChipRow(listOf("alle" to "Filme & Serien", "serie" to "Serien", "film" to "Filme"), mem.kind, { mem.kind = it }) {
+            ChipRow(listOf("alle" to "Alle", "serie" to "Serien", "film" to "Filme", "doku" to "Doku"), mem.kind, { mem.kind = it }) {
                 ChipToggle("Nur meine Dienste", mem.mine) { mem.mine = !mem.mine }
             }
         }

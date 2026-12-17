@@ -6,7 +6,7 @@ Ablauf:
 1. Lies work/index.json. Für jedes Konto (Feld dir, z. B. work/u1) gilt:
 2. Lies dir/profile.md. Erkenne den Geschmack genau: Stimmungen, Themen, Erzählweise, Härte, Epochen, Subgenres, und Verbindungen zwischen den Bereichen (z. B. düstere nordische Musik + Serien wie Dark → nordische Krimis, Folk-Horror, passende Games). Achte besonders auf ♥-Lieblinge und auf „Gefällt NICHT“.
 3. Schreibe dir/candidates.json mit Kandidaten als JSON-Array (je Bereich etwa das Anderthalbfache des Bedarfs, siehe „# Bedarf heute“ im Profil): [{"m":"film","title":"…","hint":"2016"}].
-   - m: film, serie, musik, buch, podcast, game. Musik = Künstler/Band (kein Album).
+   - m: film, serie, musik, buch, podcast, game. Musik = Künstler/Band (kein Album). Dokus (Bedarf „Doku“) als m: "film" bzw. "serie".
    - hint: Erscheinungsjahr (film, serie, game) bzw. Autor (buch). Bei Büchern den deutschen Titel verwenden.
    - Bereiche ohne Bedarf nur bei starker Querverbindung (höchstens 3 Kandidaten).
    - Höchstens ein Drittel bekannte Mainstream-Titel. Der Rest: Geheimtipps, kleinere Produktionen, internationale Titel, ältere Perlen (Regeln beachten), Bands aus der zweiten Reihe, Indie-Games.

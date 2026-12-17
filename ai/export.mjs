@@ -1,7 +1,7 @@
 /* Schritt 1: Konten aus Firestore lesen, je Konto ein Profil (profile.md) für die KI schreiben.
    Ohne FIREBASE_SA: LOCAL_USERS=datei.json ({uid:{...}}) für Tests. */
 import fs from 'node:fs';
-import {MEDIA,LBL,j,TMDB,writeJ,WEEK,WEEKDAY} from './lib.mjs';
+import {MEDIA,LBL,j,TMDB,writeJ,WEEK,WEEKDAY,kindOf} from './lib.mjs';
 
 const WISH=process.env.ONLY_UID||'';
 const MIN_LIKES=WISH?1:5;
@@ -81,10 +81,22 @@ for(const [uid,u] of users){
   if(items.some(x=>['musik','buch'].includes(x.m)&&['love','like'].includes(x.status)))tasks.push('radar');
   tasks.push('gametext');
   if(WEEKDAY==='Sun'||process.env.FORCE_DIGEST==='1')tasks.push('digest');
-  /* Bedarf: je Bereich sollen rund 20 offene KI-Tipps bereitstehen; was fehlt, wird heute nachgeliefert (3 bis 10) */
-  const openTips={};((u.ai||{}).tips||[]).forEach(t=>{if(t&&!(u.items||{})[t.k])openTips[t.m]=(openTips[t.m]||0)+1});
-  const need={};MEDIA.forEach(m=>{const has=items.some(x=>x.m===m&&['like','love','watch'].includes(x.status));need[m]=has?Math.max(3,Math.min(10,20-(openTips[m]||0))):0});
-  p+='\n# Bedarf heute (Anzahl neuer Tipps je Bereich)\n'+MEDIA.filter(m=>need[m]).map(m=>LBL[m]+': '+need[m]).join(' · ')+'\n';
+  /* Bedarf nach Nutzung: Serien haben Vorrang (Ziel ~35 offen, täglich 6–12), Dokus eigener Bereich (Ziel ~15, 3–6).
+     Bereiche ohne Aktivität in den letzten 30 Tagen bekommen nur nachgefüllt, wenn fast leer (2 statt täglich 3). */
+  const openTips={};((u.ai||{}).tips||[]).forEach(t=>{if(t&&!(u.items||{})[t.k]){const k=kindOf(t);openTips[k]=(openTips[k]||0)+1}});
+  const since=Date.now()-30*864e5;const active={};items.forEach(x=>{if((x.ts||0)>=since)active[x.m]=(active[x.m]||0)+1});
+  const has=m=>items.some(x=>x.m===m&&['like','love','watch'].includes(x.status));
+  const need={};MEDIA.forEach(m=>{
+    const o=openTips[m]||0;
+    if(!has(m))need[m]=0;
+    else if(m==='serie')need[m]=Math.max(6,Math.min(12,35-o));
+    else if(!active[m])need[m]=o<8?2:0;
+    else need[m]=Math.max(3,Math.min(10,20-o));
+  });
+  if(has('film')||has('serie'))need.doku=Math.max(3,Math.min(6,15-(openTips.doku||0)));
+  p+='\n# Bedarf heute (Anzahl neuer Tipps je Bereich)\n'+[...MEDIA,'doku'].filter(m=>need[m]).map(m=>LBL[m]+': '+need[m]).join(' · ')+'\n';
+  p+='Serien haben Vorrang: Liefere den Serien-Bedarf vollständig. Wenn wenige Serien die Regeln erfüllen, suche breiter (andere Länder, ältere Perlen, Miniserien) statt weniger zu liefern.\n';
+  p+='Doku = Dokumentarfilme oder Doku-Serien (m: "film" bzw. "serie"); sie zählen nicht zum Film-/Serien-Bedarf.\n';
   p+='\n# Aufgaben heute\n'+tasks.join(', ')+'\n';
   if(conc&&conc.bands.length)p+='Konzerte: Wohnort '+conc.city+' ('+conc.plz+'), Umkreis '+conc.radius+' km. Bands heute: '+conc.bands.join(' · ')+'\n';
   fs.writeFileSync(dir+'/profile.md',p);

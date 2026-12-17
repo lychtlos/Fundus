@@ -5,7 +5,10 @@ export const TMDB=process.env.TMDB_KEY||'c59452df2b5d2d720c1e7b4b1bafd42f';
 export const IGDB_URL=process.env.IGDB_URL||'https://fundus-igdb.steffen-hinderks.workers.dev';
 const TMDB_IMG='https://image.tmdb.org/t/p/';
 export const MEDIA=['film','serie','musik','buch','podcast','game'];
-export const LBL={film:'Film',serie:'Serie',musik:'Musik',buch:'Buch',podcast:'Podcast',game:'Game'};
+export const LBL={film:'Film',serie:'Serie',musik:'Musik',buch:'Buch',podcast:'Podcast',game:'Game',doku:'Doku'};
+/* Doku (TMDB-Genre 99) zählt als eigener Bereich „doku“, auch wenn der Titel ein Film oder eine Serie ist */
+export const isDoc=it=>!!it&&(it.m==='film'||it.m==='serie')&&(((it.gids||[]).includes(99))||((it.genres||[]).some(g=>/^Dokument|^Documentary/i.test(String(g)))));
+export const kindOf=it=>isDoc(it)?'doku':it.m;
 export const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 export const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/^(the|der|die|das) /,'').replace(/[^a-z0-9]/g,'');
 export const readJ=(f,d)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){return d}};

@@ -3,8 +3,8 @@
    Konzerte mit Datum, Link und Entfernung im Umkreis, Merkliste nur bekannte Einträge.
    Fehlen Tipps, bleiben die alten stehen und es wird ein Fehlerhinweis gesetzt (Exit-Code 1). */
 import fs from 'node:fs';
-import {readJ,passRules,knownSets,norm,isPopular,dd,km,geocode,WEEK} from './lib.mjs';
-const MAX=60,HIST=400,KEEP_M=25;
+import {readJ,passRules,knownSets,norm,isPopular,dd,km,geocode,WEEK,kindOf} from './lib.mjs';
+const MAX=60,HIST=400,KEEP_M=25,KEEP={serie:40,doku:20};
 const index=readJ('work/index.json',[]);
 const err=process.env.AI_ERROR||'';
 const model=process.env.AI_MODEL||'';
@@ -25,9 +25,9 @@ for(const {uid,dir} of index){
     const c=checked[t&&t.k];if(!c||c.st!=='ok'||seen.has(t.k))continue;
     const it=c.item;if(keys.has(it.k)||names.has(it.m+'|'+norm(it.title))||!passRules(user,it))continue;
     const why=String(t.why||'').replace(/\s+/g,' ').trim().slice(0,180);if(!why)continue;
-    const lim=Math.min(10,(user.need&&user.need[it.m])||5);if((per[it.m]||0)>=lim)continue;
+    const kk=kindOf(it);const lim=Math.min(12,user.need&&user.need[kk]!=null?user.need[kk]:5);if((per[kk]||0)>=lim)continue;
     const isPop=isPopular(it,c.extra||{});if(isPop&&pop+1>Math.ceil(MAX/3))continue;
-    if(isPop)pop++;per[it.m]=(per[it.m]||0)+1;
+    if(isPop)pop++;per[kk]=(per[kk]||0)+1;
     seen.add(it.k);tips.push({...it,why,...(c.extra&&c.extra.mine&&c.extra.mine.length?{prov:c.extra.mine[0]}:{})});
     if(tips.length>=MAX)break;
   }
@@ -36,7 +36,7 @@ for(const {uid,dir} of index){
     /* neue Tipps vorne; ältere, noch nicht bewertete bleiben stehen (je Bereich höchstens KEEP_M) */
     const seenK=new Set(tips.map(t=>t.k));const pm={};
     const all=[...tips.map(t=>({...t,ts:now})),...(cur.tips||[]).filter(t=>t&&t.k&&!seenK.has(t.k)&&!keys.has(t.k)&&!names.has(t.m+'|'+norm(t.title))&&passRules(user,t))]
-      .filter(t=>{pm[t.m]=(pm[t.m]||0)+1;return pm[t.m]<=KEEP_M});
+      .filter(t=>{const k=kindOf(t);pm[k]=(pm[k]||0)+1;return pm[k]<=(KEEP[k]||KEEP_M)});
     ai.at=now;ai.model=model;ai.tips=all;ai.err='';
     ai.hist=[...tips.map(x=>({k:x.k,t:x.title})),...(cur.hist||[])].slice(0,HIST);
     log.push(tips.length+' neue Tipps, '+(all.length-tips.length)+' ältere offen ('+Object.entries(per).map(([m,n])=>m+' '+n).join(', ')+')');

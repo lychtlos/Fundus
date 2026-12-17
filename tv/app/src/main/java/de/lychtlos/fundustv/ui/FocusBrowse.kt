@@ -90,7 +90,8 @@ private class FRow(val g: Group, val s: Shelf)
  * links/rechts = Titel davor/danach, ganz oben geht es zum Filter, ganz links ins Menü.
  */
 @Composable
-fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Composable () -> Unit, empty: String, actions: (@Composable () -> Unit)? = null) {
+fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@Composable () -> Unit)?, empty: String, actions: (@Composable () -> Unit)? = null, kinds: Boolean = false) {
+    val groups = if (kinds) splitKinds(groups0, mem.kind) else groups0
     val rows = groups.flatMap { g -> g.shelves.filter { it.items.isNotEmpty() }.map { FRow(g, it) } }
     val ri = mem.fRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
     val cur = rows.getOrNull(ri)
@@ -131,7 +132,15 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
         Row(Modifier.padding(start = 40.dp, top = 16.dp, end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             if (app.stack.size == 1) Text(app.tab.label, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = C.ink)
             Spacer(Modifier.width(16.dp))
-            FChip(selected = showFilter, onClick = { showFilter = !showFilter }) { Text(if (showFilter) "Filter ▴" else "Filter ▾", fontSize = 14.sp) }
+            // Art: Alle · Serien · Filme · Doku (immer sichtbar)
+            if (kinds) {
+                listOf("alle" to "Alle", "serie" to "Serien", "film" to "Filme", "doku" to "Doku").forEach { (k, l) ->
+                    FChip(selected = mem.kind == k, onClick = { mem.kind = k; mem.fRow = 0; mem.fSel.clear() }) { Text(l, fontSize = 14.sp) }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            if (header != null) FChip(selected = showFilter, onClick = { showFilter = !showFilter }) { Text(if (showFilter) "Filter ▴" else "Filter ▾", fontSize = 14.sp) }
             if (actions != null) { Spacer(Modifier.width(10.dp)); actions() }
             Spacer(Modifier.width(16.dp))
             if (cur != null) Text(
@@ -139,7 +148,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups: List<Group>, header: @Co
                 fontSize = 13.sp, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        AnimatedVisibility(showFilter, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        if (header != null) AnimatedVisibility(showFilter, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Box(Modifier.padding(start = 32.dp)) { header() }
         }
 
