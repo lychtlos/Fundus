@@ -116,7 +116,6 @@ class MainActivity : ComponentActivity() {
             val phone = remember { de.lychtlos.fundustv.ui.isPhone(this@MainActivity) }
             val widthPx = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp * base.density }
             val dens = if (phone) widthPx / 960f else base.density * app.uiScale
-            Box(Modifier.fillMaxSize()) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dens, if (phone) 1f else base.fontScale)) {
             FundusTheme {
                 BackHandler(enabled = app.stack.size > 1) { app.back() }
@@ -144,12 +143,11 @@ class MainActivity : ComponentActivity() {
                                 .padding(horizontal = 22.dp, vertical = 12.dp),
                         )
                     }
+                    if (phone) de.lychtlos.fundustv.ui.PhoneRemote(Modifier.align(Alignment.BottomEnd).padding(10.dp))
                 }
             }
             }
         }
-        if (phone) de.lychtlos.fundustv.ui.PhoneRemote(Modifier.align(Alignment.BottomEnd).padding(10.dp))
-            }
         }
 
     override fun onNewIntent(intent: android.content.Intent) {
