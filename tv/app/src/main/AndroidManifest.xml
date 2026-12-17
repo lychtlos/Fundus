@@ -31,7 +31,7 @@
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
-        android:label="Fundus"
+        android:label="Fundus TV"
         android:supportsRtl="false"
         android:theme="@style/Theme.FundusTV">
         <activity

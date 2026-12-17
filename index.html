@@ -516,9 +516,14 @@ const MEDIA={
   musik:{label:'Musik',one:'Künstler',sq:true,desc:'Bands und Interpreten'},
   buch:{label:'Bücher',one:'Buch',sq:false,desc:'Romane, Reihen, Autoren'},
   podcast:{label:'Podcasts',one:'Podcast',sq:true,desc:'Mit Hinweis auf neue Folgen'},
-  game:{label:'Games',one:'Spiel',sq:false,desc:'Spiele und Release-Termine'}
+  game:{label:'Games',one:'Spiel',sq:false,desc:'Spiele und Release-Termine'},
+  doku:{label:'Dokus',one:'Doku',sq:false,desc:'Dokumentarfilme und Doku-Serien'}
 };
 const ORDER=['serie','film','musik','buch','podcast','game'];
+/* Doku: eigener Bereich in Menü, Entdecken und Merkliste. Die Titel bleiben Filme bzw. Serien (TMDB-Genre 99). */
+const NAV=['serie','film','doku','musik','buch','podcast','game'];
+const isDocI=it=>!!it&&(it.m==='film'||it.m==='serie')&&(((it.gids||[]).includes(99))||((it.genres||[]).some(g=>/^Dokument|^Documentary/i.test(String(g)))));
+const kindM=it=>isDocI(it)?'doku':it.m;
 const isFS=m=>m==='film'||m==='serie';
 const IC={
   play:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/></svg>',
@@ -537,6 +542,7 @@ const IC={
   user:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>',
   dl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   m_alle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+  m_doku:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
   m_film:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="m3.5 9 16-4.5.9 3.2M8.5 7.6l2.2 2.4M14 6l2.2 2.5"/></svg>',
   m_serie:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="m9 2 3 4 3-4M8 21h8"/></svg>',
   m_musik:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
@@ -617,7 +623,7 @@ const folList=()=>Object.values(S.items).filter(x=>x.m==='serie'&&x.fol).sort((a
 function normItems(items){Object.values(items||{}).forEach(x=>{if(x.status==='follow'){delete x.status;x.fol=true}});return items}
 function restore(k,prev){S.del=S.del||{};if(prev){S.items[k]={...prev,ts:Date.now()};delete S.del[k]}else{delete S.items[k];S.del[k]=Date.now()}save()}
 /* 'like' umfasst auch Lieblingstitel ('love'); byExact unterscheidet */
-const byStatus=(m,st)=>Object.values(S.items).filter(x=>x.m===m&&(x.status===st||st==='like'&&(x.status==='love'||!x.status&&x.fol))).sort((a,b)=>b.ts-a.ts);
+const byStatus=(m,st)=>Object.values(S.items).filter(x=>(m==='doku'?isDocI(x):x.m===m)&&(x.status===st||st==='like'&&(x.status==='love'||!x.status&&x.fol))).sort((a,b)=>b.ts-a.ts);
 const byExact=(m,st)=>Object.values(S.items).filter(x=>x.m===m&&x.status===st).sort((a,b)=>b.ts-a.ts);
 
 function applyTheme(){
@@ -1099,7 +1105,17 @@ function rawgBox(){const sel=S.settings.platforms||[];
 }
 
 const LIVE={film:tmdbAdapter('film'),serie:tmdbAdapter('serie'),musik:musikLive,buch:buchLive,podcast:podcastLive,game:gameLive};
-const needsKey=m=>MODE==='live'&&isFS(m)&&!tmdbKeyNow();
+/* Doku-Adapter: sucht/empfiehlt über Film- und Serien-Adapter, behält nur Dokus; alles Übrige je Titel an dessen Adapter */
+LIVE.doku=new Proxy({
+  async genres(){return []},
+  async byGenre(){return []},
+  async search(q){const [a,b]=await Promise.all([LIVE.film.search(q).catch(()=>[]),LIVE.serie.search(q).catch(()=>[])]);return a.concat(b).filter(isDocI)},
+  async similar(s){const A=LIVE[s.m];if(!A)return [];return (await A.similar(s)).filter(x=>isDocI(x.it))},
+  async explore(){const out=[];for(const [m,type] of [['serie','tv'],['film','movie']]){try{await tmdbGenres(type);
+    const d=await tmdb('/discover/'+type,{with_genres:99,sort_by:'popularity.desc','vote_count.gte':m==='film'?60:20,page:1+Math.floor(Math.random()*3),...provParams()});
+    (d.results||[]).forEach(r=>out.push({it:tmdbItem(m,r),w:1,why:'Doku bei Deinen Diensten'}))}catch(e){}}return out}
+},{get:(o,k)=>k in o?o[k]:(...a)=>{const it=a[0];const A=LIVE[(it&&it.m)||'film'];return A&&typeof A[k]==='function'?A[k](...a):undefined}});
+const needsKey=m=>MODE==='live'&&(isFS(m)||m==='doku')&&!tmdbKeyNow();
 const adapter=m=>MODE==='demo'?DEMO[m]:(needsKey(m)?null:LIVE[m]);
 
 /* ---------- Verfügbarkeit ---------- */
@@ -1159,7 +1175,7 @@ const rulesActive=m=>{const r=rules(m);return !!(r.minYear||r.minR||r.exG.length
 async function buildPool(m){
   const A=adapter(m);if(!A)return [];
   const loves=byExact(m,'love'),likesOnly=byExact(m,'like'),likes=byStatus(m,'like'),watch=byStatus(m,'watch'),dis=byStatus(m,'dislike');
-  if(!likes.length&&!watch.length)return [];
+  if(!likes.length&&!watch.length&&m!=='doku')return [];
   /* alle „Gefällt mir“ (neueste zuerst, Obergrenze je Bereich wegen API-Limits);
      Gewicht 1,0 für den neuesten Eintrag, linear fallend bis 0,5 für den ältesten */
   const CAP={film:40,serie:40,musik:40,buch:12,podcast:20}[m]||30;
@@ -1187,9 +1203,9 @@ function ensurePool(m){
     .catch(e=>{ui.err[m]=e.message||String(e)})
     .finally(()=>{ui.building[m]=false;render()});
 }
-function resetPools(ms){(ms||ORDER).forEach(m=>{delete ui.pool[m];delete ui.err[m]})}
+function resetPools(ms){(ms||NAV).forEach(m=>{delete ui.pool[m];delete ui.err[m]})}
 function visible(m,n){
-  const p=sortF(m,(ui.pool[m]||[]).filter(c=>!S.items[c.it.k]&&(ui.med!==m||passF(m,c.it))));
+  const p=sortF(m,(ui.pool[m]||[]).filter(c=>!S.items[c.it.k]&&kindM(c.it)===m&&(ui.med!==m||passF(m,c.it))));
   if(!isFS(m))return {list:p.slice(0,n),more:p.length>n};
   const only=S.settings.onlyMine&&S.settings.providers.length;
   const look=p.slice(0,only?n*3+12:n+4).filter(c=>!AV.has(c.it.k));
@@ -1557,13 +1573,13 @@ function renderBanner(){
   $('#banner').innerHTML=h;
 }
 function medChips(){
-  return '<div class="chips" role="group" aria-label="Medium">'+[['alle','Alle']].concat(ORDER.map(m=>[m,MEDIA[m].label])).map(([id,l])=>'<button class="chip" data-act="med" data-m="'+id+'" aria-pressed="'+(ui.med===id)+'">'+l+'</button>').join('')+'</div>';
+  return '<div class="chips" role="group" aria-label="Medium">'+[['alle','Alle']].concat(NAV.map(m=>[m,MEDIA[m].label])).map(([id,l])=>'<button class="chip" data-act="med" data-m="'+id+'" aria-pressed="'+(ui.med===id)+'">'+l+'</button>').join('')+'</div>';
 }
 function emptyBase(m){return '<div class="empty f-'+m+'"><p>Noch keine Basis für '+MEDIA[m].label+'.</p><button class="btn pri" data-act="pick" data-m="'+m+'">'+IC.plus+'Genres &amp; Titel wählen</button></div>'}
 /* KI-Tipps: nachts von Claude ausgesucht (GitHub Action), über das Konto synchronisiert */
 function aiTips(m){
   if(MODE!=='live'||S.settings.ai===false||!S.ai||!(S.ai.tips||[]).length)return [];
-  return S.ai.tips.filter(t=>(m==='alle'||t.m===m)&&MEDIA[t.m]&&!S.items[t.k]&&passRules(t.m,t)).map(t=>{const it=reg({...REG.get(t.k),...t});return {it,why:t.why}});
+  return S.ai.tips.filter(t=>(m==='alle'||kindM(t)===m)&&MEDIA[t.m]&&!S.items[t.k]&&passRules(t.m,t)).map(t=>{const it=reg({...REG.get(t.k),...t});return {it,why:t.why}});
 }
 /* Wunsch-Suche: App schreibt wishReq, Worker startet den GitHub-Lauf, Ergebnis kommt als wish zurück */
 function wishBox(){
@@ -1631,7 +1647,7 @@ function discoverBlock(m,n){
 }
 const VIEWS={
   suchen(){
-    const G=ui.gs||(ui.gs={q:'',m:ui.med||'alle',res:{},busy:{},err:{}});
+    const G=ui.gs||(ui.gs={q:'',m:(ui.med==='doku'?'alle':ui.med)||'alle',res:{},busy:{},err:{}});
     let h='<div class="head"><h2>Suchen</h2></div>'+wishBox()+
       '<div class="gs-bar"><span class="gs-ic">'+IC.search+'</span><input class="inp" id="gsQ" type="search" placeholder="Suchen" value="'+esc(G.q)+'" autocomplete="off" enterkeyhint="search"></div>'+
       '<div class="chips" style="margin-top:12px">'+[['alle','Alle']].concat(gsMedia().map(m=>[m,MEDIA[m].label])).map(([id,l])=>'<button class="chip" data-act="gsMed" data-m="'+id+'" aria-pressed="'+(G.m===id)+'">'+(id==='alle'?'':'<span class="chip-ic">'+IC['m_'+id]+'</span>')+l+'</button>').join('')+'</div>';
@@ -1646,14 +1662,14 @@ const VIEWS={
     const act=(ui.med==='alle'?RULE_M:[ui.med]).filter(rulesActive);
     if(act.length)h+='<p class="note" style="margin-top:10px">Regeln aktiv · <button class="tbtn" data-act="tab" data-tab="einstellungen" style="text-decoration:underline">Ändern</button></p>';
     if(fs&&!S.settings.providers.length)h+='<p class="note" style="margin-top:10px"><button class="tbtn" data-act="tab" data-tab="einstellungen" style="text-decoration:underline">Streamingdienste festlegen</button></p>';
-    if(ui.med==='alle')h+=ORDER.map(m=>'<section class="sec f-'+m+'" style="margin-top:22px"><div class="sec-h"><h3>'+secT(m)+'</h3><button class="btn ghost" data-act="med" data-m="'+m+'">Alle '+MEDIA[m].label+' →</button></div>'+discoverBlock(m,3)+'</section>').join('');
+    if(ui.med==='alle')h+=NAV.map(m=>'<section class="sec f-'+m+'" style="margin-top:22px"><div class="sec-h"><h3>'+secT(m)+'</h3><button class="btn ghost" data-act="med" data-m="'+m+'">Alle '+MEDIA[m].label+' →</button></div>'+discoverBlock(m,3)+'</section>').join('');
     else{const blk=discoverBlock(ui.med,ui.shown[ui.med]||12);h+=filterBar(ui.med)+'<div style="margin-top:16px">'+blk+'</div>'}
     return h;
   },
   merkliste(){
     let h='<div class="head"><h2>Merkliste</h2><button class="btn pri" data-act="addOpen">'+IC.plus+'Hinzufügen</button></div>';
     h+=medFilterBar();
-    const all0=Object.values(S.items).filter(x=>x.status==='watch'&&medOk(x.m));
+    const all0=Object.values(S.items).filter(x=>x.status==='watch'&&medOk(kindM(x)));
     /* Genre-Filter: Genres der gemerkten Titel, häufigste zuerst */
     const gc={};all0.forEach(i=>new Set(wlGenres(i)).forEach(g=>gc[g]=(gc[g]||0)+1));
     const gl=Object.entries(gc).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'de'));
@@ -1676,7 +1692,7 @@ const VIEWS={
     const nf=folList().length;
     if(nf)h+='<p class="note" style="margin-top:-6px">'+IC.play.replace('<svg','<svg style="width:14px;height:14px;vertical-align:-2px"')+' <button class="tbtn" data-act="drTab" data-tab="verfolgt" style="text-decoration:underline">'+nf+' verfolgt</button></p>';
     if(Object.keys(W).length)h+='<p class="note">✦ Nach Passung sortiert</p>';
-    ORDER.filter(medOk).forEach(m=>{const its=byStatus(m,'watch').filter(gOk).sort((a,b)=>((W[a.k]||{}).r??999)-((W[b.k]||{}).r??999));if(!its.length)return;
+    NAV.filter(medOk).forEach(m=>{const its=byStatus(m,'watch').filter(i=>kindM(i)===m).filter(gOk).sort((a,b)=>((W[a.k]||{}).r??999)-((W[b.k]||{}).r??999));if(!its.length)return;
       if(isFS(m)&&!needsKey(m))ensureAv(m,its.filter(i=>!AV.has(i.k)));
       h+='<section class="sec f-'+m+'"><div class="sec-h"><h3>'+secT(m)+' <span class="st">'+its.length+'</span></h3>'+(m==='musik'&&MODE==='live'&&ytAllowed()?'<button class="btn" data-act="ytOpen">'+IC.play+'Playlist</button>':'')+'</div><div class="grid">'+its.map(i=>card(i,'watch',W[i.k]&&W[i.k].why?[W[i.k].why]:null,!!W[i.k])).join('')+'</div></section>'});
     return h;
@@ -1688,7 +1704,7 @@ const VIEWS={
     const R0=ui.rel;
     if(R0.busy)h+='<div class="relprog"><div class="bar"><i style="width:'+(R0.total?Math.round(100*R0.done/R0.total):0)+'%"></i></div><span class="note">'+R0.done+' / '+R0.total+(R0.fresh&&R0.fresh.length?' · '+R0.fresh.length+' Treffer':'')+'</span></div>';
     h+=medFilterBar();
-    const L0=(R0.busy&&R0.fresh&&R0.fresh.length?R0.fresh:R0.list).filter(e=>medOk(e.m||(e.src&&e.src.m)));
+    const L0=(R0.busy&&R0.fresh&&R0.fresh.length?R0.fresh:R0.list).filter(e=>medOk(e.src?kindM(e.src):e.m));
     const isFol=e=>isFolK(e.src.k);
     const nf=folList().length;
     if(nf&&medOk('serie'))h+='<p class="note" style="margin:0 0 8px"><span class="fol-key"></span> <button class="tbtn" data-act="drTab" data-tab="verfolgt" style="text-decoration:underline">Verfolgt ('+nf+')</button></p>';
@@ -2533,7 +2549,7 @@ function renderDrawer(){
   el.innerHTML='<div class="dr-panel" role="dialog" aria-modal="true" aria-label="Menü"><div class="dr-h"><span class="dr-brand">Fundus<i>.</i></span><button class="btn ghost" data-act="drawerClose" aria-label="Menü schließen">'+IC.x+'</button></div>'+
     '<nav class="dr-sec" aria-label="Bereiche"><span class="st dr-cap">Bereiche</span>'+
     item('drMed','data-m="alle"',IC.m_alle,'Alle',isE&&ui.med==='alle')+
-    ORDER.map(m=>item('drMed','data-m="'+m+'"',IC['m_'+m],MEDIA[m].label,isE&&ui.med===m,cnt(m)?'<span class="dr-n">'+cnt(m)+'</span>':'')).join('')+'</nav>'+
+    NAV.map(m=>item('drMed','data-m="'+m+'"',IC['m_'+m],MEDIA[m].label,isE&&ui.med===m,cnt(m)?'<span class="dr-n">'+cnt(m)+'</span>':'')).join('')+'</nav>'+
     '<div class="dr-sec dr-bottom">'+
     item('drTab','data-tab="verfolgt"',IC.play,'Verfolgt',ui.tab==='verfolgt',folList().length?'<span class="dr-n">'+folList().length+'</span>':'')+
     item('drTab','data-tab="einstellungen"',av,SYNC.user?esc(SYNC.user.name||'Profil'):'Einstellungen',ui.tab==='einstellungen',SYNC.user?'<span class="dr-sub">Einstellungen</span>':'')+
