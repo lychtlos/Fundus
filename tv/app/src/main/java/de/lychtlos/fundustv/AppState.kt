@@ -310,6 +310,8 @@ class AppState(ctx: Context) {
     /** zuletzt in einer Streaming-App gestarteter Titel (für „Wie war …?“ nach der Rückkehr) */
     var played: Pair<Title, Long>? = null
     var rateAsk by mutableStateOf<Title?>(null)
+    /** läuft gerade ein Trailer in Fundus? */
+    var trailer by mutableStateOf<de.lychtlos.fundustv.ui.Trailer?>(null)
     fun markPlayed(t: Title) { played = t to System.currentTimeMillis() }
     /** nach Rückkehr: war lange genug weg (≥ 8 min) → kurz nach der Bewertung fragen */
     fun checkRate() {

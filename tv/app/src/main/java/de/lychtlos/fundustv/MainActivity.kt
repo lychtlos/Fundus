@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
                     de.lychtlos.fundustv.ui.Shell(app, mems)
                     de.lychtlos.fundustv.ui.UpdateDialog(app)
                     de.lychtlos.fundustv.ui.RateDialog(app)
+                    de.lychtlos.fundustv.ui.TrailerPlayer(app)
                     var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) } // Startanimation bei jedem Kaltstart (auch wenn die letzte Seite wiederhergestellt wird)
                     if (splash) Splash(ready = app.ready) { splash = false }
                     val msg = app.toast

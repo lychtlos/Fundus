@@ -310,7 +310,7 @@ private fun DetailBody(app: AppState, start: Title) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         trailers.forEach { (name, key) ->
-                            OutlinedButton(onClick = { openTrailer(ctx, key)?.let { app.say(it) } }) {
+                            OutlinedButton(onClick = { app.trailer = de.lychtlos.fundustv.ui.Trailer(key, t.title) }) {
                                 Icon(Icons.Filled.PlayCircle, null, Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(if (trailers.size == 1) "Trailer" else name.take(28), fontSize = 15.sp, maxLines = 1)
