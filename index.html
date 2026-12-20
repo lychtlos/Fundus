@@ -2012,39 +2012,74 @@ async function ytClean(ids,band){
   return ids.filter(id=>ok.has(id));
 }
 const ytNorm=s=>String(s||'').toLowerCase().replace(/\(.*?\)|\[.*?\]/g,'').replace(/official|video|audio|lyrics?|remaster(ed)?|hd|4k/g,'').replace(/[^a-z0-9äöüß]/g,'');
-/* Video-IDs je Band: Top-Songs (Deezer-Liste, eine YouTube-Suche) oder neuestes Album (Album-Playlist von YouTube Music) */
-async function ytBandIds(b,mode,n){
-  if(mode==='album'){
-    const al=await deezer('/artist/'+b.id+'/albums?limit=50',6*H).catch(()=>null);
-    const albums=((al&&al.data)||[]).filter(a=>a.record_type==='album'||a.record_type==='ep').sort((x,y)=>String(y.release_date).localeCompare(String(x.release_date)));
-    const a=albums[0];if(!a)return {ids:[],what:'kein Album gefunden'};
-    const sr=await yt('search',{part:'snippet',type:'playlist',q:b.title+' '+a.title,maxResults:'5'});
-    const pl=(sr.items||[]).find(x=>ytNorm(x.snippet.title).includes(ytNorm(a.title)))||null;
-    if(pl){const li=await yt('playlistItems',{part:'contentDetails',playlistId:pl.id.playlistId,maxResults:'50'});
-      const ids=await ytClean((li.items||[]).map(x=>x.contentDetails.videoId).filter(Boolean),b.title);if(ids.length)return {ids,what:'„'+a.title+'“ ('+String(a.release_date).slice(0,4)+')'}}
-    const vr=await yt('search',{part:'snippet',type:'video',videoCategoryId:'10',q:b.title+' '+a.title,maxResults:'15'});
-    return {ids:(await ytClean((vr.items||[]).map(x=>x.id.videoId),b.title)).slice(0,n),what:'„'+a.title+'“ (einzelne Songs)'};
+/* Video-IDs je Band: Top-Songs oder neuestes Album.
+   Namensgleiche Bands (z. B. „Ende“ Black Metal vs. „ENDE“ Rap): Maßstab sind die Song- und Albumtitel der gemerkten Band
+   bei Deezer. Ein YouTube-Kanal oder Video zählt nur, wenn seine Titel zu diesen Titeln passen. */
+async function dzTitles(b){
+  /* über Apple gemerkte Band: Songs und Alben von dort */
+  const itId=String(b.id).match(/^it(\d+)$/);
+  if(itId){
+    const [so,al]=await Promise.all([itunes('/lookup?id='+itId[1]+'&entity=song&limit=50&country=DE',6*H).catch(()=>null),itunes('/lookup?id='+itId[1]+'&entity=album&limit=50&country=DE',6*H).catch(()=>null)]);
+    const tracks=((so&&so.results)||[]).filter(r=>r.wrapperType==='track').map(r=>r.trackName);
+    const albums=((al&&al.results)||[]).filter(r=>r.wrapperType==='collection').map(r=>({id:null,title:r.collectionName,release_date:r.releaseDate,record_type:'album'})).sort((x,y)=>String(y.release_date).localeCompare(String(x.release_date)));
+    return {tracks,albums,known:new Set(tracks.concat(albums.map(a=>a.title)).map(ytNorm).filter(t=>t.length>=3))};
   }
-  const top=await deezer('/artist/'+b.id+'/top?limit=25',6*H).catch(()=>null);
-  const titles=((top&&top.data)||[]).map(t=>t.title).filter(t=>!YT_BAD.test(t)).slice(0,n*2);
-  const vr=await yt('search',{part:'snippet',type:'video',videoCategoryId:'10',q:b.title,maxResults:'50'});
-  let vids=(vr.items||[]).filter(x=>(ytNorm(x.snippet.title+x.snippet.channelTitle).includes(ytNorm(b.title))||ytNorm(x.snippet.channelTitle).includes(ytNorm(b.title)))&&!YT_BAD.test(x.snippet.title.replace(new RegExp(b.title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'ig'),'')));
-  /* Topic-Kanal der Band (offizielle Studio-Aufnahmen, wie in YouTube Music): aus den Treffern oder per Kanalsuche */
-  const isTopic=x=>ytNorm(x.snippet.channelTitle)===ytNorm(b.title+' - Topic')||ytNorm(x.snippet.channelTitle)===ytNorm(b.title)+'topic';
-  let topicId=((vr.items||[]).find(isTopic)||{snippet:{}}).snippet.channelId;
-  if(!topicId){const cr=await yt('search',{part:'snippet',type:'channel',q:b.title+' - Topic',maxResults:'5'});
-    const c=(cr.items||[]).find(x=>ytNorm(x.snippet.channelTitle||x.snippet.title)===ytNorm(b.title+' - Topic'));topicId=c&&c.snippet.channelId}
-  let topicVids=[];
-  if(topicId){const tr=await yt('search',{part:'snippet',type:'video',channelId:topicId,order:'viewCount',maxResults:'50'});
-    topicVids=(tr.items||[]).filter(x=>!YT_BAD.test(x.snippet.title))}
-  /* nur Topic-Songs, wenn genug da sind; sonst mit den übrigen Treffern auffüllen */
-  vids=topicVids.length>=n?topicVids:topicVids.concat(vids.filter(x=>!topicVids.some(t=>t.id.videoId===x.id.videoId)).sort((x,y)=>(isTopic(y)?1:0)-(isTopic(x)?1:0)));
-  const good=new Set(await ytClean(vids.map(x=>x.id.videoId),b.title));
-  vids=vids.filter(x=>good.has(x.id.videoId));
+  const [top,al]=await Promise.all([deezer('/artist/'+b.id+'/top?limit=50',6*H).catch(()=>null),deezer('/artist/'+b.id+'/albums?limit=50',6*H).catch(()=>null)]);
+  const tracks=((top&&top.data)||[]).map(t=>t.title);
+  const albums=((al&&al.data)||[]).sort((x,y)=>String(y.release_date).localeCompare(String(x.release_date)));
+  return {tracks,albums,known:new Set(tracks.concat(albums.map(a=>a.title)).map(ytNorm).filter(t=>t.length>=3))};
+}
+const ytHits=(title,known)=>{const n=ytNorm(title);for(const k of known)if(n.includes(k))return true;return false};
+/* Topic-Kanal der richtigen Band: alle gleichnamigen „… - Topic“-Kanäle prüfen, der mit den meisten passenden Titeln gewinnt */
+async function ytTopicFor(b,known){
+  const cr=await yt('search',{part:'snippet',type:'channel',q:b.title+' - Topic',maxResults:'10'});
+  const cands=(cr.items||[]).filter(x=>ytNorm(x.snippet.channelTitle||x.snippet.title)===ytNorm(b.title+' - Topic')).map(x=>x.snippet.channelId).slice(0,4);
+  let best=null;
+  for(const id of cands){
+    try{const ch=await yt('channels',{part:'contentDetails',id});const up=ch.items&&ch.items[0]&&ch.items[0].contentDetails.relatedPlaylists.uploads;if(!up)continue;
+      const li=await yt('playlistItems',{part:'snippet',playlistId:up,maxResults:'50'});
+      const vids=(li.items||[]).map(x=>({id:x.snippet.resourceId.videoId,title:x.snippet.title})).filter(v=>v.id&&!YT_BAD.test(v.title));
+      const score=vids.filter(v=>ytHits(v.title,known)).length;
+      if(score>0&&(!best||score>best.score))best={id,vids,score}}catch(e){}
+  }
+  return best;
+}
+async function ytBandIds(b,mode,n){
+  const D=await dzTitles(b);
+  if(!D.known.size)return {ids:[],what:'Band bei Deezer nicht eindeutig – übersprungen'};
+  if(mode==='album'){
+    const a=D.albums.filter(a=>a.record_type==='album'||a.record_type==='ep')[0];if(!a)return {ids:[],what:'kein Album gefunden'};
+    const tr=a.id?await deezer('/album/'+a.id+'/tracks?limit=50',24*H).catch(()=>null):null;
+    const at=new Set(((tr&&tr.data)||[]).map(t=>ytNorm(t.title)).filter(t=>t.length>=3));if(!at.size)D.tracks.forEach(t=>at.add(ytNorm(t)));
+    const sr=await yt('search',{part:'snippet',type:'playlist',q:b.title+' '+a.title,maxResults:'5'});
+    for(const pl of (sr.items||[]).filter(x=>ytNorm(x.snippet.title).includes(ytNorm(a.title)))){
+      const li=await yt('playlistItems',{part:'snippet',playlistId:pl.id.playlistId,maxResults:'50'});
+      const items=(li.items||[]).map(x=>({id:x.snippet.resourceId.videoId,title:x.snippet.title})).filter(v=>v.id);
+      /* richtige Album-Playlist: mindestens die Hälfte der Titel stammt aus der Deezer-Trackliste */
+      const ok=items.filter(v=>ytHits(v.title,at));
+      if(ok.length&&ok.length>=Math.min(items.length,at.size)/2){const ids=await ytClean(ok.map(v=>v.id),b.title);if(ids.length)return {ids,what:'„'+a.title+'“ ('+String(a.release_date).slice(0,4)+')'}}
+    }
+    const T=await ytTopicFor(b,D.known);
+    const ids=T?T.vids.filter(v=>ytHits(v.title,at)).map(v=>v.id):[];
+    return ids.length?{ids:ids.slice(0,n),what:'„'+a.title+'“ (einzelne Songs, offizieller Kanal)'}:{ids:[],what:'Album auf YouTube nicht sicher gefunden'};
+  }
+  const titles=D.tracks.filter(t=>!YT_BAD.test(t)).slice(0,n*2);
+  const T=await ytTopicFor(b,D.known);
+  let vids=T?T.vids.slice():[];
+  /* ohne (genug) Topic-Kanal: allgemeine Suche, aber nur Videos mit Titeln der richtigen Band */
+  if(vids.filter(v=>ytHits(v.title,new Set(titles.map(ytNorm)))).length<n){
+    const genre=(b.genres||[])[0]||'';
+    const vr=await yt('search',{part:'snippet',type:'video',videoCategoryId:'10',q:(b.title+' '+genre).trim(),maxResults:'50'});
+    (vr.items||[]).forEach(x=>{const t=x.snippet.title,c=x.snippet.channelTitle;
+      if(!YT_BAD.test(t)&&ytNorm(t+c).includes(ytNorm(b.title))&&ytHits(t,D.known)&&!vids.some(v=>v.id===x.id.videoId))vids.push({id:x.id.videoId,title:t})});
+  }
+  const good=new Set(await ytClean(vids.map(v=>v.id),b.title));
+  vids=vids.filter(v=>good.has(v.id));
   const ids=[];const used=new Set();
-  titles.forEach(t=>{const v=vids.find(x=>!used.has(x.id.videoId)&&ytNorm(x.snippet.title).includes(ytNorm(t)));if(v){used.add(v.id.videoId);ids.push(v.id.videoId)}});
-  vids.forEach(v=>{if(ids.length<n&&!used.has(v.id.videoId)){used.add(v.id.videoId);ids.push(v.id.videoId)}});
-  return {ids:ids.slice(0,n),what:Math.min(n,ids.length)+' Top-Songs'+(topicId?' (offizielle Versionen)':' (kein offizieller Kanal gefunden)')};
+  titles.forEach(t=>{const v=vids.find(x=>!used.has(x.id)&&ytNorm(x.title).includes(ytNorm(t)));if(v){used.add(v.id);ids.push(v.id)}});
+  /* auffüllen nur aus dem geprüften Topic-Kanal (dort ist alles von der richtigen Band) */
+  if(T)T.vids.forEach(v=>{if(ids.length<n&&good.has(v.id)&&!used.has(v.id)){used.add(v.id);ids.push(v.id)}});
+  return {ids:ids.slice(0,n),what:ids.length?Math.min(n,ids.length)+' Top-Songs'+(T?' (offizieller Kanal, geprüft)':' (nach Songtiteln geprüft)'):'auf YouTube nicht sicher gefunden – übersprungen'};
 }
 function ytOpen(){
   if(!ytAllowed())return;
