@@ -150,6 +150,9 @@ fun SettingsScreen(app: AppState) {
             }
         }
 
+        item { Section("KI-Tipps") }
+        item { HitRates(app) }
+
         item { Section("Darstellung") }
         item {
             Column {

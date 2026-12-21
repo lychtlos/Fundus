@@ -16,7 +16,9 @@ object Releases {
     private fun ep(s: Int, e: Int) = "S" + s.toString().padStart(2, '0') + "E" + e.toString().padStart(2, '0')
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
-    suspend fun load(f: FundusData): List<Release> = coroutineScope {
+    suspend fun load(f: FundusData): List<Release> = if (Demo.on) Demo.releases(f) else loadReal(f)
+
+    private suspend fun loadReal(f: FundusData): List<Release> = coroutineScope {
         val from = LocalDate.now().minusWeeks(12)
         val until = LocalDate.now().plusYears(1)
         val gate = Semaphore(6)
@@ -58,7 +60,7 @@ object Releases {
         val em = d.optJSONObject("_embedded") ?: return emptyList()
         val k = o["k"] as? String ?: return emptyList()
         val t = Title(
-            m = "serie", id = 0, title = o["title"] as? String ?: d.optString("name"),
+            m = "serie", id = -(k.hashCode() and 0xFFFFFF) - 1, title = o["title"] as? String ?: d.optString("name"),
             year = (o["year"] as? String) ?: "", poster = (o["img"] as? String),
         )
         return listOfNotNull(em.optJSONObject("previousepisode"), em.optJSONObject("nextepisode")).mapNotNull { e ->

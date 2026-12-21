@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
             return true
         }
         val handled = super.dispatchKeyEvent(event)
+        if (BuildConfig.DEBUG && event.action == android.view.KeyEvent.ACTION_UP && ::app.isInitialized) window.decorView.postDelayed({ logFocus() }, 450)
         if (!handled && event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode in DPAD && ::app.isInitialized && !app.railFocused) {
             app.recoverFocus?.invoke()
             return true
@@ -63,9 +64,19 @@ class MainActivity : ComponentActivity() {
         return handled
     }
 
+    /** Zustand für die automatischen Tests (nur Debug-Build), siehe tv/test/run.py */
+    private var logN = 0
+    private fun logFocus() {
+        val o = org.json.JSONObject().put("n", ++logN).put("ready", app.ready).put("loading", app.loading).put("tab", app.tab.name).put("screen", app.screen.javaClass.simpleName).put("depth", app.stack.size)
+            .put("rail", app.railFocused).put("base", app.baseHas).put("over", app.overHas).put("marked", app.marked)
+            .put("dialog", app.reasonAsk != null || app.rateAsk != null || app.update != null || app.trailer != null)
+        android.util.Log.i("FundusTest", o.toString())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Auth.init(applicationContext)
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("demo", false)) de.lychtlos.fundustv.data.Demo.on = true
         // Bilder weich einblenden
         de.lychtlos.fundustv.data.Tmdb.dir = java.io.File(cacheDir, "tmdb")
         // Bilder: großzügiger RAM-Speicher (30 %) und 300 MB auf dem Gerät, weich einblenden
@@ -86,7 +97,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             delay(6000)
             val l = de.lychtlos.fundustv.data.Updater.latest()
-            if (l != null && l > de.lychtlos.fundustv.data.Updater.current) app.update = l
+            if (l != null && l > de.lychtlos.fundustv.data.Updater.current && !de.lychtlos.fundustv.data.Demo.on) app.update = l
         }
 
         // solange die App sichtbar ist: alle 90 s prüfen, ob sich das Fundus-Konto geändert hat
@@ -127,6 +138,7 @@ class MainActivity : ComponentActivity() {
                     de.lychtlos.fundustv.ui.Shell(app, mems)
                     de.lychtlos.fundustv.ui.UpdateDialog(app)
                     de.lychtlos.fundustv.ui.RateDialog(app)
+                    de.lychtlos.fundustv.ui.ReasonDialog(app)
                     de.lychtlos.fundustv.ui.TrailerPlayer(app)
                     var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) } // Startanimation bei jedem Kaltstart (auch wenn die letzte Seite wiederhergestellt wird)
                     if (splash) Splash(ready = app.ready) { splash = false }
@@ -172,9 +184,16 @@ class MainActivity : ComponentActivity() {
                     app.toTab(app.tab)
                     app.go(Screen.Detail(t))
                 }
+                "test" -> if (BuildConfig.DEBUG) app.reasonAsk = app.fundus.watchlist().firstOrNull()
+                "planner" -> { app.toTab(app.tab); app.go(Screen.Planner) }
+                "tonight" -> { app.toTab(app.tab); app.go(Screen.Tonight) }
                 "tab" -> app.toTab(when (u.pathSegments.getOrNull(0) ?: u.lastPathSegment) {
                     "fav" -> de.lychtlos.fundustv.Tab.Favs
                     "watch" -> de.lychtlos.fundustv.Tab.Watch
+                    "search" -> de.lychtlos.fundustv.Tab.Search
+                    "news" -> de.lychtlos.fundustv.Tab.News
+                    "follow" -> de.lychtlos.fundustv.Tab.Follow
+                    "settings" -> de.lychtlos.fundustv.Tab.Settings
                     else -> de.lychtlos.fundustv.Tab.Discover
                 })
             }

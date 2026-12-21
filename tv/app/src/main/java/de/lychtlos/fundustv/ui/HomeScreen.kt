@@ -208,5 +208,7 @@ fun PageTitle(t: String, sub: String? = null) {
 /** Gemeinsames Gerüst: Kopf, Infobereich des fokussierten Titels, Reihen nach Bereichen. */
 /** Reihen-Ansicht (Fokus-Layout wie bei Netflix) */
 @Composable
-fun Browse(app: AppState, mem: HomeMemory, groups: List<Group>, header: (@Composable () -> Unit)?, empty: String, actions: (@Composable () -> Unit)? = null, kinds: Boolean = false) =
-    FocusBrowse(app, mem, groups, header, empty, actions, kinds)
+fun Browse(
+    app: AppState, mem: HomeMemory, groups: List<Group>, header: (@Composable () -> Unit)?, empty: String, actions: (@Composable () -> Unit)? = null, kinds: Boolean = false,
+    onOpen: (Title) -> Unit = { app.go(Screen.Detail(it)) },
+) = FocusBrowse(app, mem, groups, header, empty, actions, kinds, onOpen = onOpen)

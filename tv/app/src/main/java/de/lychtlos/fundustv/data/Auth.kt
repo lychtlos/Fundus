@@ -33,6 +33,7 @@ object Auth {
 
     val user: User?
         get() {
+            if (Demo.on) return Demo.user
             val uid = prefs.getString("uid", null) ?: return null
             if (prefs.getString("refresh", null) == null) return null
             return User(uid, prefs.getString("name", "") ?: "", prefs.getString("email", "") ?: "")

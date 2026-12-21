@@ -90,7 +90,11 @@ private class FRow(val g: Group, val s: Shelf)
  * links/rechts = Titel davor/danach, ganz oben geht es zum Filter, ganz links ins Menü.
  */
 @Composable
-fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@Composable () -> Unit)?, empty: String, actions: (@Composable () -> Unit)? = null, kinds: Boolean = false) {
+fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@Composable () -> Unit)?, empty: String, actions: (@Composable () -> Unit)? = null, kinds: Boolean = false,
+                /** fest unter der Kopfzeile (z. B. Suchfeld) */ top: (@Composable () -> Unit)? = null,
+                /** Einstieg der Seite, falls nicht die Reihen (z. B. Suchfeld) */ startAt: FocusRequester? = null,
+                /** Markierung nahe am Reihenende: weitere Titel nachladen */ onNearEnd: ((Shelf) -> Unit)? = null,
+                onOpen: (Title) -> Unit = { app.go(Screen.Detail(it)) }) {
     val groups = if (kinds) splitKinds(groups0, mem.kind) else groups0
     val rows = groups.flatMap { g -> g.shelves.filter { it.items.isNotEmpty() }.map { FRow(g, it) } }
     val ri = mem.fRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
@@ -102,12 +106,15 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
     var ctrlFocused by remember { mutableStateOf(false) }
     val may = LocalMayFocus.current
     androidx.compose.runtime.DisposableEffect(ctrl) {
-        app.entry = ctrl
+        val entry = startAt ?: ctrl
+        app.entry = entry
         if (app.freshTab && app.stack.size == 1) { mem.fRow = 0; mem.fSel.clear(); app.freshTab = false }
-        onDispose { if (app.entry === ctrl) app.entry = null }
+        onDispose { if (app.entry === entry) app.entry = null }
     }
     // Fokus auf die Steuerfläche, sobald die Seite steht (nur wenn er nicht schon im Filter/Menü ist)
-    LaunchedEffect(Unit) { delay(150); if (may() && !app.railFocused) runCatching { ctrl.requestFocus() } }
+    LaunchedEffect(Unit) { delay(150); if (may() && !app.railFocused) runCatching { (startAt ?: ctrl).requestFocus() } }
+    androidx.compose.runtime.SideEffect { app.marked = t?.let { "${cur.s.id}|$ri|$idx|${it.title}" } ?: "" }
+    LaunchedEffect(cur?.s?.id, idx, cur?.s?.items?.size) { if (cur != null && onNearEnd != null && idx >= cur.s.items.size - 6) onNearEnd(cur.s) }
 
     // Details + Verfügbarkeit des markierten Titels (kurz warten: schnelles Durchblättern lädt nicht alles)
     var det by remember { mutableStateOf<Details?>(null) }
@@ -148,6 +155,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
                 fontSize = 13.sp, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+        if (top != null) top()
         if (header != null) AnimatedVisibility(showFilter, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Box(Modifier.padding(start = 32.dp)) { header() }
         }
@@ -169,7 +177,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
                         Key.DirectionDown -> { if (ri < rows.size - 1) mem.fRow = ri + 1; true }
                         Key.DirectionUp -> if (ri > 0) { mem.fRow = ri - 1; true } else false
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            c.s.items.getOrNull(idx)?.let { mem.focusKey = c.s.id + "|" + it.k; app.go(Screen.Detail(it)) }; true
+                            c.s.items.getOrNull(idx)?.let { mem.focusKey = c.s.id + "|" + it.k; onOpen(it) }; true
                         }
                         else -> false
                     }
@@ -263,7 +271,7 @@ private fun Info(t: Title, det: Details?, av: Availability?, mine: Set<String>, 
         } ?: " "
         Text(services, fontSize = 13.sp, color = C.accent, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!t.why.isNullOrEmpty()) Text(
-            (if (t.ai) "✦ " else "↳ ") + t.why, fontSize = 14.sp, lineHeight = 18.sp, color = C.accent,
+            (if (t.ai) "✦ " else if (t.tag != null) "" else "↳ ") + t.why, fontSize = 14.sp, lineHeight = 18.sp, color = C.accent,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
         )
         Text(
@@ -346,10 +354,16 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean, wideOk: Boo
                     Modifier.align(Alignment.CenterStart).requiredSize(WIDE, H)
                         .graphicsLayer { alpha = open(i, pState.value) },
                 ) {
-                    AsyncImage(t.backdrop ?: t.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    // Titel aus dem Konto bringen kein Szenenbild mit: bei TMDB nachsehen (Zwischenspeicher)
+                    val bd by androidx.compose.runtime.produceState(t.backdrop, t.k) { if (value == null && t.id > 0) value = runCatching { Tmdb.byId(t.m, t.id) }.getOrNull()?.backdrop }
+                    AsyncImage(bd ?: t.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)), startY = 180f)))
                     TitleLogo(t, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                 }
+                if (t.tag != null) Text(
+                    t.tag, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.accentInk, maxLines = 1,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(C.accent, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+                )
                 // Rahmen der markierten Karte, blendet mit
                 Box(Modifier.fillMaxSize().drawWithContent {
                     val o = open(i, pState.value)

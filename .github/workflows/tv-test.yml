@@ -1,0 +1,63 @@
+name: Fundus TV testen
+
+# Bedientest im Android-TV-Emulator mit Beispielkonto (keine Zugangsdaten, schreibt in kein Konto).
+# Bilder und Bericht: Zweig „tv-screens“ (wird bei jedem Lauf ersetzt).
+on:
+  push:
+    paths: ['tv/**', '.github/workflows/tv-test.yml']
+    branches-ignore: [tv-screens]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fundus-tv-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Test-APK bauen
+        working-directory: tv
+        run: |
+          set +e
+          gradle --no-daemon assembleDebug 2>&1 | tee build.log
+          st=${PIPESTATUS[0]}
+          grep -E "^e: |error:|FAILURE|What went wrong" build.log | head -30 | sed 's/%/%25/g; s/^/::error title=Build::/'
+          exit $st
+      - name: KVM freigeben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Bedientest
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: |
+            adb install -r tv/app/build/outputs/apk/debug/app-debug.apk
+            python3 tv/test/run.py shots
+      - name: Bilder ablegen
+        if: always()
+        run: |
+          [ -d shots ] || exit 0
+          cat shots/bericht.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          cd shots && git init -q -b tv-screens && git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Bedientest ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" tv-screens

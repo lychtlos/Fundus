@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -37,7 +32,13 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +50,7 @@ import androidx.tv.material3.FilterChip
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import de.lychtlos.fundustv.AppState
-import de.lychtlos.fundustv.Screen
+import de.lychtlos.fundustv.Shelf
 import de.lychtlos.fundustv.data.Title
 import de.lychtlos.fundustv.data.Tmdb
 import kotlinx.coroutines.async
@@ -89,7 +90,8 @@ class SearchMemory {
     var results: List<Title> = emptyList()
     var page = 1
     var lastKey = ""
-    val grid = LazyGridState()
+    /** Reihen, Markierung */
+    val home = HomeMemory()
 }
 
 /**
@@ -103,8 +105,10 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
     var busy by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(true) }
     var focused by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     val fm = LocalFocusManager.current
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val prov = app.providers
     val free = app.fundus.includeFree
 
@@ -155,96 +159,94 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
         results = r.distinctBy { it.k }; mem.results = results; mem.page = 1; more = r.size >= 10
         mem.lastKey = key
         busy = false
-        try { mem.grid.scrollToItem(0) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+        mem.home.fRow = 0; mem.home.fSel.clear()
     }
-    val may = LocalMayFocus.current
-    LaunchedEffect(Unit) { if (mem.results.isEmpty() && q.isEmpty() && may()) runCatching { field.requestFocus() } }
-
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-    // Suchfeld fest oben (nicht in der Liste: dort verlor es auf dem TV Fokus und Tastatur)
     // Sprachsuche: Mikrofon der Fernbedienung über die Spracherkennung des Systems
     val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { q = it }
     }
     val ctxV = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.foundation.layout.Row(Modifier.padding(start = 40.dp, end = 48.dp, top = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-            Modifier.fillMaxWidth(0.7f)
-                .border(2.dp, if (focused) C.accent else C.line, RoundedCornerShape(10.dp))
-                .background(C.surface, RoundedCornerShape(10.dp))
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-        ) {
-            if (q.isEmpty()) Text("Titel suchen … oder unten filtern", color = C.ink2, fontSize = 20.sp)
-            BasicTextField(
-                value = q, onValueChange = { q = it }, singleLine = true,
-                textStyle = TextStyle(color = C.ink, fontSize = 20.sp), cursorBrush = SolidColor(C.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { fm.moveFocus(FocusDirection.Down) }),
-                modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused = it.isFocused },
-            )
+    val head = when {
+        q.trim().length >= 2 -> "Treffer"
+        else -> listOfNotNull(mem.genre?.name, YEARS[mem.years].first.takeIf { mem.years > 0 }, RATINGS.first { it.first == mem.rating }.second.takeIf { mem.rating > 0 }, SORTS.first { it.first == mem.sort }.second).joinToString(" · ")
+    }
+    val groups = remember(results, head) {
+        listOf(
+            Triple("serie", "Serien", results.filter { it.m == "serie" && !isDoc(it) }),
+            Triple("film", "Filme", results.filter { it.m == "film" && !isDoc(it) }),
+            Triple("doku", "Dokus", results.filter(::isDoc)),
+        ).filter { it.third.isNotEmpty() }.map { (id, title, l) -> Group(id, title, listOf(Shelf("s-$id", head, l, null, null))) }
+    }
+    fun loadMore() {
+        if (loading || busy || !more || results.isEmpty()) return
+        loading = true
+        val forKey = key
+        app.scope.launch {
+            val add = runCatching { load(mem.page + 1) }.getOrDefault(emptyList())
+            if (mem.lastKey == forKey) { mem.page += 1; results = (results + add).distinctBy { it.k }; mem.results = results; more = add.size >= 10 }
+            loading = false
         }
-        androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
-        FChip(selected = false, onClick = {
-            val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Titel sagen …")
-            runCatching { voice.launch(i) }.onFailure { android.widget.Toast.makeText(ctxV, "Spracheingabe auf diesem Gerät nicht verfügbar", android.widget.Toast.LENGTH_SHORT).show() }
-        }) { Text("🎤 Sprechen", fontSize = 16.sp) }
-            }
-    LazyVerticalGrid(
-        state = mem.grid,
-        columns = GridCells.Adaptive(130.dp),
-        contentPadding = PaddingValues(start = 40.dp, end = 48.dp, top = 6.dp, bottom = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope) -> GridItemSpan = { GridItemSpan(it.maxLineSpan) }
-        item(span = full) {
-            ChipRow(listOf("alle" to "Alle", "serie" to "Serien", "film" to "Filme", "doku" to "Doku"), mem.kind, { mem.kind = it }) {
+    }
+    FocusBrowse(
+        app, mem.home, groups,
+        startAt = if (mem.results.isEmpty() && q.isEmpty()) field else null,
+        onNearEnd = { loadMore() },
+        empty = if (busy || mem.lastKey != key) "Suche …" else "Nichts gefunden. Filter lockern.",
+        actions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                listOf("alle" to "Alle", "serie" to "Serien", "film" to "Filme", "doku" to "Doku").forEach { (k, l) ->
+                    FChip(selected = mem.kind == k, onClick = { mem.kind = k }) { Text(l, fontSize = 14.sp) }
+                    Box(Modifier.width(8.dp))
+                }
+                Box(Modifier.width(8.dp))
                 ChipToggle("Nur meine Dienste", mem.mine) { mem.mine = !mem.mine }
             }
-        }
-        item(span = full) {
-            ChipRow(listOf<Pair<Genre?, String>>(null to "Alle Genres") + GENRES.filter { g -> when (mem.kind) { "film" -> g.movie != null; "serie" -> g.tv != null; else -> true } }.map { it to it.name }, mem.genre, { mem.genre = it })
-        }
-        item(span = full) {
-            ChipRow(YEARS.mapIndexed { i, y -> i to y.first } + RATINGS.map { (it.first + 100).toInt() to it.second } + SORTS.mapIndexed { i, s -> (200 + i) to s.second },
-                null, { v -> when { v < 100 -> mem.years = v; v < 200 -> mem.rating = RATINGS.first { it.first.toInt() + 100 == v }.first; else -> mem.sort = SORTS[v - 200].first } },
-                selected = { v -> when { v < 100 -> mem.years == v; v < 200 -> (mem.rating.toInt() + 100) == v; else -> SORTS[v - 200].first == mem.sort } },
-                gapAfter = setOf(YEARS.lastIndex, 100 + RATINGS.last().first.toInt()))
-        }
-        item(span = full) {
-            Text(
-                when {
-                    busy && results.isEmpty() -> "Suche …"
-                    results.isEmpty() -> "Nichts gefunden. Filter lockern."
-                    q.trim().length >= 2 -> "Treffer für „${q.trim()}“"
-                    else -> listOfNotNull(mem.genre?.name, YEARS[mem.years].first.takeIf { mem.years > 0 }, RATINGS.first { it.first == mem.rating }.second.takeIf { mem.rating > 0 }).joinToString(" · ").ifEmpty { "Beliebt" } +
-                        " – " + SORTS.first { it.first == mem.sort }.second
-                },
-                fontSize = 15.sp, color = C.ink2, modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-        items(results, key = { it.k }) { t ->
-            PosterCard(t, onClick = { app.go(Screen.Detail(t)) }, width = 130.dp, badge = if (t.m == "serie" && mem.kind == "alle") "Serie" else null)
-        }
-        if (results.isNotEmpty() && more) item(span = full) {
-            var loading by remember { mutableStateOf(false) }
-            OutlinedButton(onClick = {
-                if (loading) return@OutlinedButton
-                loading = true
-                app.scope.launch {
-                    val next = mem.page + 1
-                    val add = runCatching { load(next) }.getOrDefault(emptyList())
-                    mem.page = next
-                    results = (results + add).distinctBy { it.k }; mem.results = results; more = add.size >= 10; loading = false
+        },
+        top = {
+            Row(Modifier.padding(start = 40.dp, end = 40.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.width(520.dp)
+                        .border(2.dp, if (focused) Color.White else C.line, RoundedCornerShape(10.dp))
+                        .background(C.surface, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    if (q.isEmpty()) Text("Titel suchen …", color = C.ink2, fontSize = 18.sp)
+                    BasicTextField(
+                        value = q, onValueChange = { q = it }, singleLine = true,
+                        textStyle = TextStyle(color = C.ink, fontSize = 18.sp), cursorBrush = SolidColor(C.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { kb?.hide(); fm.moveFocus(FocusDirection.Down) }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused = it.isFocused }
+                            // hoch/runter immer aus dem Feld heraus (das Textfeld verschluckt die Pfeile sonst)
+                            .onPreviewKeyEvent { e ->
+                                if (e.type != KeyEventType.KeyDown) false else when (e.key) {
+                                    Key.DirectionDown -> fm.moveFocus(FocusDirection.Down)
+                                    Key.DirectionUp -> fm.moveFocus(FocusDirection.Up)
+                                    else -> false
+                                }
+                            },
+                    )
                 }
-            }) { Text(if (loading) "Lädt …" else "Mehr laden", fontSize = 15.sp) }
-        }
-    }
-    }
+                Box(Modifier.width(12.dp))
+                FChip(selected = false, onClick = {
+                    val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+                        .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Titel sagen …")
+                    runCatching { voice.launch(i) }.onFailure { android.widget.Toast.makeText(ctxV, "Spracheingabe auf diesem Gerät nicht verfügbar", android.widget.Toast.LENGTH_SHORT).show() }
+                }) { Text("🎤 Sprechen", fontSize = 14.sp) }
+            }
+        },
+        header = {
+            Column(Modifier.padding(start = 8.dp, top = 4.dp)) {
+                ChipRow(listOf<Pair<Genre?, String>>(null to "Alle Genres") + GENRES.filter { g -> when (mem.kind) { "film" -> g.movie != null; "serie" -> g.tv != null; else -> true } }.map { it to it.name }, mem.genre, { mem.genre = it })
+                ChipRow(YEARS.mapIndexed { i, y -> i to y.first } + RATINGS.map { (it.first + 100).toInt() to it.second } + SORTS.mapIndexed { i, s -> (200 + i) to s.second },
+                    null, { v -> when { v < 100 -> mem.years = v; v < 200 -> mem.rating = RATINGS.first { it.first.toInt() + 100 == v }.first; else -> mem.sort = SORTS[v - 200].first } },
+                    selected = { v -> when { v < 100 -> mem.years == v; v < 200 -> (mem.rating.toInt() + 100) == v; else -> SORTS[v - 200].first == mem.sort } },
+                    gapAfter = setOf(YEARS.lastIndex, 100 + RATINGS.last().first.toInt()))
+            }
+        },
+    )
 }
 
 /** Reihe aus Auswahl-Chips (eine Auswahl aktiv), optional mit Zusatz am Ende. */

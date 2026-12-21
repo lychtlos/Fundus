@@ -70,6 +70,8 @@ class Memories {
     val watch = HomeMemory()
     val favs = HomeMemory()
     val search = SearchMemory()
+    val news = HomeMemory()
+    val follow = HomeMemory()
 }
 
 /**
@@ -124,6 +126,7 @@ fun Shell(app: AppState, mem: Memories) {
                 Modifier.fillMaxSize()
                     .drawWithContent { if (!covered) drawContent() }
                     .track(baseReq)
+                    .onFocusChanged { app.baseHas = it.hasFocus }
                     .focusRequester(baseReq)
                     .focusProperties {
                         enter = { if (app.stack.size > 1) Cancel else if (baseReq.restoreFocusedChild()) Cancel else FocusRequester.Default }
@@ -143,6 +146,7 @@ fun Shell(app: AppState, mem: Memories) {
             Box(
                 Modifier.fillMaxSize()
                     .track(overReq)
+                    .onFocusChanged { app.overHas = it.hasFocus }
                     .focusRequester(overReq)
                     .focusProperties {
                         enter = { FocusRequester.Default }
@@ -239,8 +243,8 @@ fun MainScreen(app: AppState, mem: Memories) {
                 Tab.Discover -> DiscoverScreen(app, mem.discover)
                 Tab.Search -> SearchScreen(app, mem.search)
                 Tab.Watch -> WatchScreen(app, mem.watch)
-                Tab.News -> NewsScreen(app)
-                Tab.Follow -> FollowScreen(app)
+                Tab.News -> NewsScreen(app, mem.news)
+                Tab.Follow -> FollowScreen(app, mem.follow)
                 Tab.Favs -> FavScreen(app, mem.favs)
                 Tab.Settings -> SettingsScreen(app)
             }

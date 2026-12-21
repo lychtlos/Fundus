@@ -76,6 +76,10 @@ class AppState(ctx: Context) {
     val focusLayout = true // klassisches Layout entfernt
     /** Menü links hat den Fokus */
     var railFocused by mutableStateOf(false)
+    /** nur für die automatischen Tests: welche Ebene hat den Fokus, welcher Titel ist markiert */
+    var baseHas = false
+    var overHas = false
+    var marked = ""
     /** Notanker: Fokus zurück auf die sichtbare Seite holen (wenn Pfeiltasten ins Leere gehen) */
     var recoverFocus: (() -> Unit)? = null
     /** nach Navigation über das Menü: Fokus in die neue Seite */
@@ -285,9 +289,18 @@ class AppState(ctx: Context) {
                 )
                 if (status != null) dropFromShelves(t.k)
                 releasesAt = 0L
+                if (status == "dislike" || status == "hide") reasonAsk = t
             } catch (e: Exception) {
                 say(e.message ?: "Speichern fehlgeschlagen")
             }
+        }
+    }
+
+    /** gerade abgelehnter Titel → kurz nach dem Grund fragen */
+    var reasonAsk by mutableStateOf<Title?>(null)
+    fun setReason(t: Title, reason: String) {
+        scope.launch {
+            try { Fundus.setReason(t.k, reason); fundus = Fundus.data; say("Danke, Claude berücksichtigt das") } catch (e: Exception) { say(e.message ?: "Speichern fehlgeschlagen") }
         }
     }
 

@@ -191,3 +191,51 @@ fun RateDialog(app: AppState) {
     LaunchedEffect(t.k) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } }
 }
 
+/* ---------------- Grund bei „Gefällt nicht“ / „Kein Interesse“ ---------------- */
+
+/** dieselben Gründe wie in der Web-App (NR in index.html) */
+val REASONS = listOf("Kenne ich schon", "Zu brutal", "Zu langsam", "Nicht mein Genre", "Zu bekannt", "Thema reizt nicht")
+
+@Composable
+fun ReasonDialog(app: AppState) {
+    val t = app.reasonAsk ?: return
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    Dialog(onDismissRequest = { app.reasonAsk = null }) {
+        Column(Modifier.width(620.dp).background(C.surface, RoundedCornerShape(18.dp)).padding(28.dp)) {
+            Text("Warum nicht?", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.ink)
+            Spacer(Modifier.height(6.dp))
+            Text("„${t.title}“ · Claude lernt daraus für die nächsten Tipps.", fontSize = 15.sp, color = C.ink2)
+            Spacer(Modifier.height(20.dp))
+            REASONS.chunked(3).forEachIndexed { r, row ->
+                Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEachIndexed { i, x ->
+                        FChip(selected = false, modifier = if (r == 0 && i == 0) Modifier.focusRequester(first) else Modifier, onClick = { app.setReason(t, x); app.reasonAsk = null }) { Text(x, fontSize = 15.sp) }
+                    }
+                }
+            }
+            OutlinedButton(onClick = { app.reasonAsk = null }) { Text("Ohne Grund") }
+        }
+    }
+    LaunchedEffect(t.k) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } }
+}
+
+/* ---------------- Trefferquote der KI-Tipps ---------------- */
+
+@Composable
+fun HitRates(app: AppState) {
+    val (all, by) = remember(app.fundus) { app.fundus.hitRates() }
+    Column {
+        if (all.total == 0) { Text("Noch keine bewerteten Tipps.", fontSize = 15.sp, color = C.ink2); return@Column }
+        Text("${all.pct} % Treffer", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = C.accent)
+        Text("${all.good} von ${all.total} bewerteten Tipps gemerkt oder gut bewertet (alle Bereiche)", fontSize = 14.sp, color = C.ink2)
+        by.take(8).forEach { h ->
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(h.label, fontSize = 14.sp, color = C.ink, maxLines = 1, modifier = Modifier.width(190.dp))
+                androidx.compose.foundation.layout.Box(Modifier.width(240.dp).height(8.dp).background(C.surface2, RoundedCornerShape(4.dp))) {
+                    if (h.pct > 0) androidx.compose.foundation.layout.Box(Modifier.width((240 * h.pct / 100f).dp).height(8.dp).background(C.accent, RoundedCornerShape(4.dp)))
+                }
+                Text("  ${h.pct} %  ·  ${h.good}/${h.total}", fontSize = 13.sp, color = C.ink2)
+            }
+        }
+    }
+}

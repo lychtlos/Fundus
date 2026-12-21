@@ -26,6 +26,7 @@ object Fundus {
      * @return true, wenn sich das Konto seit dem letzten Laden geändert hat.
      */
     suspend fun changedRemotely(): Boolean {
+        if (Demo.on) return false
         val u = Auth.user ?: return false
         val url = Uri.parse(docUrl(u.uid)).buildUpon().appendQueryParameter("mask.fieldPaths", "writer").build().toString()
         val doc = try {
@@ -39,6 +40,7 @@ object Fundus {
     }
 
     suspend fun load(): FundusData {
+        if (Demo.on) { if (data.items.isEmpty()) data = Demo.load(); return data }
         val u = Auth.user ?: return FundusData().also { data = it }
         val doc = try {
             Http.get(docUrl(u.uid), mapOf("Authorization" to "Bearer ${Auth.token()}"))
@@ -69,6 +71,7 @@ object Fundus {
             includeFree = settings["includeFree"] as? Boolean ?: true,
             tmdbKey = settings["tmdbKey"] as? String ?: "",
             tips = tips,
+            hist = (ai["hist"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.get("k") as? String },
             order = order,
             rules = ((settings["rules"] as? Map<String, Any?>).orEmpty()).mapNotNull { (m, v) ->
                 val r = v as? Map<String, Any?> ?: return@mapNotNull null
@@ -99,6 +102,8 @@ object Fundus {
             t.rating?.let { item["rating"] = it }
             item["link"] = "https://www.themoviedb.org/${t.type}/${t.id}"
             if (status != null) item["status"] = status else item.remove("status")
+            // Ablehnungsgrund gehört nur zu „Gefällt nicht“ und „Kein Interesse“
+            if (status != "dislike" && status != "hide") item.remove("nr")
             item["ts"] = now
         }
         val fields = JSONObject()
@@ -115,6 +120,18 @@ object Fundus {
         val items = data.items.toMutableMap()
         if (remove) items.remove(t.k) else items[t.k] = item
         data = data.copy(items = items, tips = data.tips.filter { it.k != t.k })
+    }
+
+    /** Grund zu „Gefällt nicht“/„Kein Interesse“ (Feld nr, wie in der Web-App); Claude berücksichtigt ihn bei den nächsten Tipps */
+    suspend fun setReason(k: String, reason: String) {
+        val u = Auth.user ?: throw Exception("Nicht angemeldet")
+        val prev = data.items[k] ?: return
+        val now = System.currentTimeMillis()
+        val item = LinkedHashMap(prev); item["nr"] = reason; item["ts"] = now
+        val fields = JSONObject().put("writer", encode(WRITER)).put("updatedAt", encode(now))
+            .put("items", JSONObject().put("mapValue", JSONObject().put("fields", JSONObject().put(k, encode(item)))))
+        patch(u.uid, fields, listOf("writer", "updatedAt", "items.${q(k)}"))
+        data = data.copy(items = data.items + (k to item))
     }
 
     /** Verfolgen (Flag fol) unabhängig vom Status, wie setFol() in Fundus. */
@@ -183,6 +200,7 @@ object Fundus {
     }
 
     private suspend fun patch(uid: String, fields: JSONObject, mask: List<String>) {
+        if (Demo.on) return
         val b = Uri.parse(docUrl(uid)).buildUpon()
         mask.forEach { b.appendQueryParameter("updateMask.fieldPaths", it) }
         try {

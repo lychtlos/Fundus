@@ -15,6 +15,7 @@ data class Title(
     val votes: Int = 0,
     val ai: Boolean = false,    // von Claude ausgesucht
     val lang: String = "",      // Originalsprache (ISO 639-1)
+    val tag: String? = null,    // kurzer Hinweis auf der Karte (z. B. Termin „18.12.“)
 ) {
     val k: String get() = "$m:$id"
     val type: String get() = if (m == "film") "movie" else "tv"
@@ -67,6 +68,8 @@ data class FundusData(
     val includeFree: Boolean = true,
     val tmdbKey: String = "",
     val tips: List<Title> = emptyList(),
+    /** Schlüssel aller bisher gezeigten KI-Tipps (für die Trefferquote) */
+    val hist: List<String> = emptyList(),
     val order: Map<String, Pair<Int, String?>> = emptyMap(),
     val rules: Map<String, Rules> = emptyMap(),
 ) {
@@ -87,6 +90,22 @@ data class FundusData(
     fun fav(k: String): Boolean = items[k]?.get("fav") == true
     fun favorites(): List<Title> = items.values.filter { it["fav"] == true }.mapNotNull { itemToTitle(it) }
         .sortedByDescending { (items[it.k]?.get("favTs") as? Number)?.toLong() ?: 0L }
+    /** Trefferquote der KI-Tipps: gemerkt/gut bewertet gegen abgelehnt. „Kenne ich schon“ zählt nicht als Fehlschlag. */
+    class Hits(val label: String, val good: Int, val bad: Int) { val total get() = good + bad; val pct get() = if (total == 0) 0 else Math.round(100f * good / total) }
+    private fun verdict(o: Map<String, Any?>): Boolean? = when {
+        o["status"] in setOf("watch", "like", "love") || o["fol"] == true || o["fav"] == true -> true
+        o["status"] in setOf("dislike", "hide") -> if (o["nr"] == "Kenne ich schon") null else false
+        else -> null
+    }
+    fun hitRates(): Pair<Hits, List<Hits>> {
+        val rated = hist.distinct().mapNotNull { k -> items[k]?.let { o -> verdict(o)?.let { v -> o to v } } }
+        val all = Hits("Alle Bereiche", rated.count { it.second }, rated.count { !it.second })
+        val by = rated.filter { it.first["m"] == "film" || it.first["m"] == "serie" }
+            .flatMap { (o, v) -> (o["genres"] as? List<*>).orEmpty().mapNotNull { g -> (g as? String)?.let { it to v } }.distinct() }
+            .groupBy({ it.first }, { it.second }).map { (g, l) -> Hits(g, l.count { it }, l.count { !it }) }
+            .filter { it.total >= 2 }.sortedWith(compareByDescending<Hits> { it.total }.thenBy { it.label })
+        return all to by
+    }
     fun followed(k: String): Boolean = items[k]?.get("fol") == true || items[k]?.get("status") == "follow"
 
     /** Verfolgte Serien, neueste zuerst. */
