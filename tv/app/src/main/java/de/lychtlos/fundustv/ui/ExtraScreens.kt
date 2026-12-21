@@ -96,7 +96,7 @@ fun PlannerScreen(app: AppState) {
         val top = p.titles.count { (app.fundus.order[it.k]?.first ?: 999) < 15 }
         Shelf(
             "pl-${p.key}",
-            (if (p.key in mine) "✓ " else "") + p.name + "  ·  ${p.titles.size} Titel" + (if (top > 0) "  ·  $top Top-Tipps" else ""),
+            (if (p.key in mine) "✓ " else "") + p.name + "  ·  ${p.titles.size} Titel" + (if (top > 0) "  ·  $top Top-Tipp" + (if (top == 1) "" else "s") else ""),
             p.titles, null,
             when { p == best -> "Empfehlung für den nächsten Abo-Monat"; p.key in mine -> "abonniert"; else -> null },
         )

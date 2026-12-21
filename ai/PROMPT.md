@@ -5,6 +5,8 @@ Ziel: Treffer, die der Nutzer noch nicht kennt und die genau zu seinem Geschmack
 Ablauf:
 1. Lies work/index.json. Für jedes Konto (Feld dir, z. B. work/u1) gilt:
 2. Lies dir/profile.md. Erkenne den Geschmack genau: Stimmungen, Themen, Erzählweise, Härte, Epochen, Subgenres, und Verbindungen zwischen den Bereichen (z. B. düstere nordische Musik + Serien wie Dark → nordische Krimis, Folk-Horror, passende Games). Achte besonders auf ♥-Lieblinge und auf „Gefällt NICHT“.
+   - Steht bei „Gefällt NICHT“ oder „Abgelehnt mit Grund“ ein Grund, zieh daraus eine Regel: „Zu langsam“ → keine ruhig erzählten Titel dieser Art, „Zu brutal“ → weniger Gewalt, „Nicht mein Genre“ → Genre meiden, „Thema reizt nicht“ → Thema meiden (nicht das Genre), „Zu bekannt“ → unbekanntere Titel. „Kenne ich schon“ ist kein Geschmacksfehler: Ähnliches passt, aber weniger naheliegend wählen.
+   - „Trefferquote Deiner bisherigen Tipps“: Wo die Quote niedrig ist, Auswahl enger an ♥-Lieblingen ausrichten; wo sie hoch ist, so weitermachen.
 3. Schreibe dir/candidates.json mit Kandidaten als JSON-Array (je Bereich etwa das Anderthalbfache des Bedarfs, siehe „# Bedarf heute“ im Profil): [{"m":"film","title":"…","hint":"2016"}].
    - m: film, serie, musik, buch, podcast, game. Musik = Künstler/Band (kein Album). Dokus (Bedarf „Doku“) als m: "film" bzw. "serie".
    - hint: Erscheinungsjahr (film, serie, game) bzw. Autor (buch). Bei Büchern den deutschen Titel verwenden.

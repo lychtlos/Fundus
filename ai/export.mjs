@@ -45,12 +45,13 @@ for(const [uid,u] of users){
   let p='# Profil\n\nBewertungen dieses Kontos. ♥ = Lieblingstitel (zählt doppelt), dann „Gefällt mir“ (neueste zuerst).\n';
   for(const m of MEDIA){
     const love=by(m,['love']),like=by(m,['like']).slice(0,40),bad=by(m,['dislike']).slice(0,25),watch=by(m,['watch']).slice(0,25),hide=by(m,['hide']).slice(0,30);
-    if(!love.length&&!like.length&&!watch.length&&!bad.length&&!items.some(x=>x.m===m&&x.fol))continue;
+    if(!love.length&&!like.length&&!watch.length&&!bad.length&&!items.some(x=>x.m===m&&(x.fol||x.fav)))continue;
     p+='\n## '+LBL[m]+'\n';
     if(love.length)p+='♥ Lieblinge:\n'+love.map(line).join('\n')+'\n';
     const fol=items.filter(x=>x.m===m&&x.fol);if(fol.length)p+='Verfolgt (schaut gerade, gefällt):\n'+fol.map(line).join('\n')+'\n';
+    const fav=items.filter(x=>x.m===m&&x.fav);if(fav.length)p+='Favoriten (schaut oder hört er immer wieder, starkes Geschmackssignal):\n'+fav.map(line).join('\n')+'\n';
     if(like.length)p+='Gefällt mir:\n'+like.map(line).join('\n')+'\n';
-    if(bad.length)p+='Gefällt NICHT (Ähnliches meiden):\n'+bad.map(line).join('\n')+'\n';
+    if(bad.length)p+='Gefällt NICHT (Ähnliches meiden):\n'+bad.map(x=>line(x)+(x.nr?' → Grund: '+x.nr:'')).join('\n')+'\n';
     if(watch.length)p+='Schon auf der Merkliste:\n'+watch.map(line).join('\n')+'\n';
     const hr=hide.filter(x=>x.nr),hn=hide.filter(x=>!x.nr);
     if(hr.length)p+='Abgelehnt mit Grund (wichtig!): '+hr.map(x=>x.title+' ('+x.nr+')').join(' · ')+'\n';
@@ -64,6 +65,12 @@ for(const [uid,u] of users){
   p+='Game-Plattformen: '+((st.platforms||[]).length?st.platforms.map(x=>PLAT[x]||x).join(', '):'alle')+'\n';
   const hist=((u.ai||{}).hist||[]);
   if(hist.length)p+='\n# Bereits als KI-Tipp gezeigt (nicht wiederholen)\n'+hist.map(h=>h.t).join(' · ')+'\n';
+  /* Trefferquote: wie kamen die bisherigen Tipps an? („Kenne ich schon“ ist kein Geschmacksfehler) */
+  const hk=new Set(hist.map(h=>h.k));const rate={};
+  items.filter(x=>hk.has(x.k)).forEach(x=>{const v=['watch','like','love'].includes(x.status)||x.fol||x.fav?1:['dislike','hide'].includes(x.status)&&x.nr!=='Kenne ich schon'?0:null;if(v===null)return;
+    const kk=LBL[kindOf(x)]||x.m;[kk,...new Set((x.genres||[]).map(g=>kk+' / '+g))].forEach(g=>{const r=rate[g]||(rate[g]={n:0,g:0});r.n++;r.g+=v})});
+  const rl2=Object.entries(rate).filter(([,r])=>r.n>=3).sort((a,b)=>b[1].n-a[1].n).slice(0,30);
+  if(rl2.length)p+='\n# Trefferquote Deiner bisherigen Tipps (gemerkt oder gut bewertet / bewertet)\n'+rl2.map(([g,r])=>g+': '+r.g+'/'+r.n).join(' · ')+'\n';
   /* Zusatzaufgaben */
   const tasks=[];
   if(WISH){writeJ(dir+'/wish.json',{id:u.wishReq.id,q:String(u.wishReq.q).slice(0,300),ts:u.wishReq.ts});fs.writeFileSync(dir+'/profile.md',p);
