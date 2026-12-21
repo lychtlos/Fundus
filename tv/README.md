@@ -35,3 +35,10 @@ Die Daten liegen wie in der Web-App unter `artifacts/fundus/users/{uid}`; Firest
 - JustWatch für direkte Links zum Titel beim Dienst; sonst wird die Dienst-App gestartet
 - Schreibt nur einzelne Felder (`items.<k>`, `del.<k>`, `settings.providers`) mit Zeitstempel, damit die Zusammenführung der Web-App greift
 - Signaturschlüssel `app/fundus-tv.keystore` liegt bewusst im Repo (privates Projekt), damit Updates sich über alte Versionen installieren lassen
+
+## Automatischer Bedientest
+
+`.github/workflows/tv-test.yml` startet bei jeder Änderung unter `tv/` einen Android-TV-Emulator, installiert den Debug-Build mit Beispielkonto
+(`--ez demo true`, schreibt in kein Konto) und drückt die Tasten der Fernbedienung (`tv/test/run.py`). Nach jedem Druck meldet die App ihren Fokus im Log
+(Tag `FundusTest`). Bilder und Bericht liegen im Zweig `tv-screens`. Der Test blockiert die Veröffentlichung nicht.
+Nicht geprüft: Übergabe an Streaming-Apps, Helfer, Selbst-Update, Spracheingabe, Anmeldung.
