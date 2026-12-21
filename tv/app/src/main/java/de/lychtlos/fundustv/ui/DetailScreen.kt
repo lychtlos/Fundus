@@ -176,7 +176,7 @@ private fun DetailBody(app: AppState, start: Title) {
             item {
                 // Text auf dunkler, leicht transparenter Fläche
                 Column(
-                    Modifier.width(780.dp)
+                    Modifier.stopUp().width(780.dp)
                         .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(18.dp))
                         .padding(horizontal = 22.dp, vertical = 18.dp),
                 ) {
@@ -493,6 +493,11 @@ private fun EpisodeCard(e: de.lychtlos.fundustv.data.Episode, future: Boolean, o
         }
     }
 }
+
+/** oberster Bereich der Seite: Pfeil hoch ins Leere abfangen (harte Grenze oben) */
+private fun Modifier.stopUp(): Modifier = this.then(Modifier.onPreviewKeyEvent { e ->
+    e.key == androidx.compose.ui.input.key.Key.DirectionUp
+})
 
 /** letzte Reihe der Seite: Pfeil runter ins Leere abfangen (sonst rutscht der Fokus ins Unsichtbare) */
 private fun Modifier.stopDown(): Modifier = this.then(Modifier.onPreviewKeyEvent { e ->

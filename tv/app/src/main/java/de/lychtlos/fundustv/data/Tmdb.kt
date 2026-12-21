@@ -318,7 +318,7 @@ query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, $
 
     suspend fun availability(t: Title): Availability {
         val d = call("/${t.type}/${t.id}/watch/providers", mapOf("language" to ""))
-        val de = d.optJSONObject("results")?.optJSONObject("DE") ?: return Launcher.jwAvailability(t) ?: Availability()
+        val de = d.optJSONObject("results")?.optJSONObject("DE") ?: return Launcher.jwAvailability(t) ?: mediathek(t)?.let { Availability(free = listOf(it)) } ?: Availability()
         fun list(k: String) = de.optJSONArray(k)?.objects()?.map {
             Provider(it.optInt("provider_id"), it.optString("provider_name"), img(it.str("logo_path"), "w154"))
         } ?: emptyList()
@@ -330,8 +330,32 @@ query P(${'$'}country: Country!, ${'$'}language: Language!, ${'$'}first: Int!, $
         // TMDB kennt kein Abo-/Gratis-Angebot (oft bei Mediatheken): bei JustWatch nachsehen
         if (a.flat.isEmpty() && a.free.isEmpty()) {
             Launcher.jwAvailability(t)?.let { j -> if (j.flat.isNotEmpty() || j.free.isNotEmpty()) return a.copy(flat = j.flat, free = j.free) }
+            mediathek(t)?.let { return a.copy(free = listOf(it)) }
         }
         return a
+    }
+
+    /**
+     * Öffentlich-rechtliche Sendungen fehlen oft bei TMDB und JustWatch. Läuft eine Serie aktuell (oder bis vor einem Jahr)
+     * bei ZDF/ARD/arte, ist sie in deren Mediathek – dann diese als Gratis-Angebot zeigen.
+     */
+    private suspend fun mediathek(t: Title): Provider? {
+        if (t.m != "serie") return null
+        val d = runCatching { call("/tv/${t.id}") }.getOrNull() ?: return null
+        val last = d.optString("last_air_date").take(10)
+        val recent = d.optBoolean("in_production") || (last.length == 10 && runCatching {
+            java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(last), java.time.LocalDate.now()) <= 365
+        }.getOrDefault(false))
+        if (!recent) return null
+        val nets = d.optJSONArray("networks")?.objects()?.map { it.optString("name").lowercase() }.orEmpty()
+        val zdf = setOf("zdf", "zdfneo", "zdfinfo", "3sat")
+        val ard = setOf("das erste", "ard", "one", "tagesschau24", "ndr", "wdr", "br", "br fernsehen", "swr", "mdr", "hr", "hr-fernsehen", "rbb", "sr", "radio bremen", "ard alpha", "funk")
+        return when {
+            nets.any { it in zdf } -> Provider(537, "ZDF", null)
+            nets.any { it in ard } -> Provider(219, "ARD Mediathek", null)
+            nets.any { it == "arte" } -> Provider(234, "Arte", null)
+            else -> null
+        }
     }
 
     /** Letzte und nächste Folge einer Serie: (Datum, Staffel, Folge, Name) */
