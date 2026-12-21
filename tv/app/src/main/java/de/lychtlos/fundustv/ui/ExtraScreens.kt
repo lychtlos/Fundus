@@ -200,8 +200,8 @@ val REASONS = listOf("Kenne ich schon", "Zu brutal", "Zu langsam", "Nicht mein G
 fun ReasonDialog(app: AppState) {
     val t = app.reasonAsk ?: return
     val first = remember { androidx.compose.ui.focus.FocusRequester() }
-    Dialog(onDismissRequest = { app.reasonAsk = null }) {
-        Column(Modifier.width(620.dp).background(C.surface, RoundedCornerShape(18.dp)).padding(28.dp)) {
+    Dialog(onDismissRequest = { app.reasonAsk = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.width(560.dp).background(C.surface, RoundedCornerShape(18.dp)).padding(28.dp)) {
             Text("Warum nicht?", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.ink)
             Spacer(Modifier.height(6.dp))
             Text("„${t.title}“ · Claude lernt daraus für die nächsten Tipps.", fontSize = 15.sp, color = C.ink2)

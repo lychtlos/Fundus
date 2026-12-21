@@ -97,8 +97,9 @@ def rows_page(name, tab):
     r0, i0 = pos(s)
     s = key("DPAD_RIGHT"); check(name, s, 1, False)
     moved = pos(s) == (r0, i0 + 1)
-    s = key("DPAD_LEFT")
-    if moved and pos(s) != (r0, i0): fail(name, "links/rechts nicht umkehrbar", s)
+    if moved:
+        s = key("DPAD_LEFT")
+        if pos(s) != (r0, i0): fail(name, "links/rechts nicht umkehrbar", s)
     # alle Reihen hinunter und wieder hinauf
     depth = 0
     for _ in range(12):
@@ -150,7 +151,7 @@ def detail(name, m, i):
         if s.get("rail"): break
     if check(name + "-menue", s, 2, True): s = key("DPAD_RIGHT"); check(name + "-aus-menue", s, 2, False)
     s = key("BACK"); time.sleep(0.6); s = state()
-    check(name + "-zurueck", s, 1)
+    check(name + "-zurueck", s, 1, False)
     ok(f"{name}: {n} Schritte runter, wieder hoch, Menü, zurück")
 
 def main():
@@ -170,15 +171,18 @@ def main():
 
     # Suche: Einstieg im Feld, tippen, zu den Treffern
     link("fundus://tab/search"); time.sleep(4); shot("suche"); check("suche", state(), 1, False)
+    key("DPAD_CENTER"); time.sleep(1.5)
+    if "mInputShown=true" not in adb("shell", "dumpsys", "input_method"): fail("suche-tippen", "OK öffnet die Tastatur nicht", raw())
     adb("shell", "input", "text", "dark"); time.sleep(3)
     if "mInputShown=true" in adb("shell", "dumpsys", "input_method"): shot("suche-tastatur"); key("BACK"); time.sleep(1)
     s = state(); check("suche-tippen", s, 1)
-    for _ in range(3): s = key("DPAD_DOWN")
+    s = key("DPAD_DOWN")
     check("suche-treffer", s, 1, False); shot("suche-treffer")
     b = pos(s); s = key("DPAD_RIGHT")
     if b is None or pos(s) == b: fail("suche-treffer", "Treffer nicht erreichbar", s)
     else: ok("Suche: tippen, zu den Treffern, blättern")
     for _ in range(5): s = key("DPAD_UP"); check("suche-hoch", s, 1, False)
+    shot("suche-oben")
 
     detail("detail-serie", "serie", 70523)
     detail("detail-film", "film", 329865)
@@ -197,7 +201,10 @@ def main():
 
     # Grund-Abfrage: „Gefällt nicht“ über die App auslösen
     link("fundus://test/reason"); time.sleep(2.5); shot("grund")
+    adb("shell", "input", "keyevent", "KEYCODE_DPAD_RIGHT"); adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER"); time.sleep(1.5)
     s = state()
+    if s.get("dialog"): fail("grund", "Abfrage schließt nicht nach der Auswahl", s)
+    elif check("grund", s): ok("Grund-Abfrage: auswählen und zurück")
 
     head = f"{len(fails)} Fehler, {len(lines)} Abläufe in Ordnung"
     open(os.path.join(OUT, "bericht.md"), "w").write("# Bedientest Fundus TV\n\n" + head + "\n\n" + "\n".join(lines) + "\n\n" + "\n".join("- ✗ " + f for f in fails) + "\n")

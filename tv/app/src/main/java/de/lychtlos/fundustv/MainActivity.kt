@@ -197,6 +197,8 @@ class MainActivity : ComponentActivity() {
                     else -> de.lychtlos.fundustv.Tab.Discover
                 })
             }
+            // Fokus auf die geöffnete Seite, auch wenn er vorher im Menü stand
+            app.afterNav?.invoke()
         }
     }
 

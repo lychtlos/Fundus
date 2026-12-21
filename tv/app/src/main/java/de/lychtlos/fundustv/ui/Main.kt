@@ -114,7 +114,16 @@ fun Shell(app: AppState, mem: Memories) {
         onDispose { app.onLeaveBase = null; app.recoverFocus = null; app.afterNav = null; app.openRail = null }
     }
     // zurück auf der Hauptseite: Fokus an die alte Stelle (außer das Menü hat ihn)
-    LaunchedEffect(overlay) { if (!overlay && !app.railFocused) runCatching { baseReq.requestFocus() } }
+    // Beim Schließen der Unterseite springt der Fokus sonst manchmal auf den ersten Menüpunkt (vom Bedientest gefunden).
+    LaunchedEffect(overlay) {
+        if (overlay || app.backFromRail) { app.backFromRail = false; return@LaunchedEffect }
+        repeat(6) { i ->
+            if (app.stack.size > 1) return@LaunchedEffect
+            runCatching { if (i < 3) baseReq.requestFocus() else (app.entry ?: baseReq).requestFocus() }
+            kotlinx.coroutines.delay(60)
+            if (app.baseHas && !app.railFocused) return@LaunchedEffect
+        }
+    }
     // Hauptseite unter einer fertig eingeblendeten Unterseite nicht zeichnen (spart GPU-Arbeit)
     var covered by remember { mutableStateOf(false) }
     LaunchedEffect(overlay) { if (overlay) { kotlinx.coroutines.delay(420); covered = true } else covered = false }
@@ -359,12 +368,12 @@ private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: Strin
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(iconOf(t), contentDescription = t.label, modifier = Modifier.size(24.dp))
             AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(16.dp))
-                    Text(label, fontSize = 17.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    Text(label, fontSize = 16.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
                     if (n != null) {
                         Spacer(Modifier.width(10.dp))
                         Text(n.toString(), fontSize = 13.sp, fontWeight = FontWeight.Bold)

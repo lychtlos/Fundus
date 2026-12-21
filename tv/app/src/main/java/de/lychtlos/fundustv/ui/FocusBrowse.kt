@@ -136,7 +136,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
 
     Column(Modifier.fillMaxSize().background(FOCUS_BG)) {
         // Kopfzeile: Bereich, Filter-Knopf, Position
-        Row(Modifier.padding(start = 40.dp, top = 16.dp, end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 40.dp, top = 14.dp, end = 40.dp).height(46.dp), verticalAlignment = Alignment.CenterVertically) {
             if (app.stack.size == 1) Text(app.tab.label, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = C.ink)
             Spacer(Modifier.width(16.dp))
             // Art: Alle · Serien · Filme · Doku (immer sichtbar)

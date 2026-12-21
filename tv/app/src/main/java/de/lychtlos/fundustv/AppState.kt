@@ -99,8 +99,11 @@ class AppState(ctx: Context) {
     /** wird aufgerufen, bevor die erste Unterseite über die Hauptseite gelegt wird (Fokus merken) */
     var onLeaveBase: (() -> Unit)? = null
     fun go(s: Screen) { if (stack.size == 1) onLeaveBase?.invoke(); entry = null; stack.add(s) }
+    /** „Zurück“ im Menü gedrückt: dann bleibt der Fokus dort, sonst gehört er der Hauptseite */
+    var backFromRail = false
     fun back(): Boolean {
         if (stack.size <= 1) return false
+        backFromRail = railFocused
         stack.removeAt(stack.lastIndex); return true
     }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Tab.Discover }

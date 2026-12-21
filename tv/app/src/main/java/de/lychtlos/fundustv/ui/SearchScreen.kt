@@ -4,6 +4,7 @@ package de.lychtlos.fundustv.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -105,10 +107,15 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
     var busy by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(true) }
     var focused by remember { mutableStateOf(false) }
+    val kb0 = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var loading by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
+    // Pfeiltasten gehen nur über das Feld hinweg; erst OK öffnet Eingabe und Tastatur (sonst fing die Tastatur die Pfeile ab)
+    val input = remember { FocusRequester() }
+    var editing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf(false) }
+    LaunchedEffect(editing) { if (editing) { delay(30); runCatching { input.requestFocus() }; kb0?.show() } }
     val fm = LocalFocusManager.current
-    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val prov = app.providers
     val free = app.fundus.includeFree
 
@@ -206,17 +213,21 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
             Row(Modifier.padding(start = 40.dp, end = 40.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.width(520.dp)
+                        .onFocusChanged { focused = it.hasFocus }
+                        .focusRequester(field)
+                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { editing = true }
                         .border(2.dp, if (focused) Color.White else C.line, RoundedCornerShape(10.dp))
                         .background(C.surface, RoundedCornerShape(10.dp))
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
-                    if (q.isEmpty()) Text("Titel suchen …", color = C.ink2, fontSize = 18.sp)
+                    if (q.isEmpty()) Text(if (focused && !editing) "OK drücken und tippen …" else "Titel suchen …", color = C.ink2, fontSize = 18.sp)
                     BasicTextField(
                         value = q, onValueChange = { q = it }, singleLine = true,
                         textStyle = TextStyle(color = C.ink, fontSize = 18.sp), cursorBrush = SolidColor(C.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { kb?.hide(); fm.moveFocus(FocusDirection.Down) }),
-                        modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused = it.isFocused }
+                        keyboardActions = KeyboardActions(onSearch = { kb0?.hide(); fm.moveFocus(FocusDirection.Down) }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(input).focusProperties { canFocus = editing }
+                            .onFocusChanged { if (it.isFocused) typed = true else if (typed) { typed = false; editing = false } }
                             // hoch/runter immer aus dem Feld heraus (das Textfeld verschluckt die Pfeile sonst)
                             .onPreviewKeyEvent { e ->
                                 if (e.type != KeyEventType.KeyDown) false else when (e.key) {
