@@ -77,6 +77,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
+/** Ebene der Seite: 1 = Hauptseite, ab 2 Unterseiten */
+val LocalLevel = androidx.compose.runtime.staticCompositionLocalOf { 1 }
+
 /** Hintergrund im Fokus-Layout: fast schwarzer Ton der Fundus-Farbe */
 val FOCUS_BG = Color(0xFF050B0A)
 private val BOX = Color.Black.copy(alpha = 0.62f)
@@ -105,11 +108,13 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
     val ctrl = remember { FocusRequester() }
     var ctrlFocused by remember { mutableStateOf(false) }
     val may = LocalMayFocus.current
+    val level = LocalLevel.current
     androidx.compose.runtime.DisposableEffect(ctrl) {
         val entry = startAt ?: ctrl
         app.entry = entry
+        app.rowsAt[level] = ctrl
         if (app.freshTab && app.stack.size == 1) { mem.fRow = 0; mem.fSel.clear(); app.freshTab = false }
-        onDispose { if (app.entry === entry) app.entry = null }
+        onDispose { if (app.entry === entry) app.entry = null; if (app.rowsAt[level] === ctrl) app.rowsAt.remove(level) }
     }
     // Fokus auf die Steuerfläche, sobald die Seite steht (nur wenn er nicht schon im Filter/Menü ist)
     LaunchedEffect(Unit) { delay(150); if (may() && !app.railFocused) runCatching { (startAt ?: ctrl).requestFocus() } }

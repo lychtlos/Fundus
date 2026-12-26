@@ -134,7 +134,9 @@ def probe(where):
     s = state()
     if not check(where, s, 1, False): return False
     a = pos(s); s = key("DPAD_RIGHT")
-    if pos(s) == a: s = key("DPAD_LEFT")
+    # Reihe mit nur einem Titel oder am Ende: mit runter/hoch prüfen
+    if pos(s) == a: s = key("DPAD_DOWN")
+    if pos(s) == a: s = key("DPAD_UP")
     if pos(s) == a or not s.get("ctrl"): fail(where, f"Markierung bewegt sich nicht ({a})", s); return False
     return True
 
@@ -164,6 +166,8 @@ def menu_stress(tab):
     run("reihen", lambda: (key(D), key(R), key(R), key(U), key(R), key(D), back()))
     run("schnell", lambda: (burst(R, R, R, L, L, L, L, L, L, L), to_rail(), key(R)))
     run("sehr-schnell", lambda: (burst(R, R, L, L, L, L, L, L, R, R)))
+    for i in range(6):
+        run(f"hektisch{i}", lambda: (burst(*([R] * (i % 4)), *([L] * (5 + i))), burst(L, L, R) if i % 2 else None, to_rail(), key(R)))
     run("halten", lambda: (burst(R, R, R, R, R), link("fundus://test/hold"), time.sleep(2.5), key(R)))
     run("halten-warten", lambda: (burst(R, R, R, R, R), link("fundus://test/hold"), time.sleep(8), key(R)))
     run("im-menue", lambda: (to_rail(), key(D), key(U), key(U), key(D), key(D), key(R)))
@@ -175,7 +179,7 @@ def menu_stress(tab):
     run("klick-selbe-seite", lambda: (to_rail(), key(C), time.sleep(1), back()))
     run("klick-andere-seite", lambda: (to_rail(), key(D), key(D), key(C), time.sleep(1.5), back()))
     run("lange-im-menue", lambda: (to_rail(), time.sleep(100), key(R)))
-    ok(f"{n}: {good} von 16 Wegen ins Menü und zurück")
+    ok(f"{n}: {good} von 22 Wegen ins Menü und zurück")
 
 def detail(name, m, i):
     link(f"fundus://title/{m}/{i}"); time.sleep(5)

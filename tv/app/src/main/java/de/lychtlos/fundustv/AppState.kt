@@ -80,6 +80,8 @@ class AppState(ctx: Context) {
     var baseHas = false
     var overHas = false
     var ctrlHas = false
+    /** Steuerfläche der Reihen je Ebene (1 = Hauptseite): fester Rückweg aus dem Menü */
+    val rowsAt = HashMap<Int, androidx.compose.ui.focus.FocusRequester>()
     var marked = ""
     /** Notanker: Fokus zurück auf die sichtbare Seite holen (wenn Pfeiltasten ins Leere gehen) */
     var recoverFocus: (() -> Unit)? = null

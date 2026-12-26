@@ -88,10 +88,30 @@ fun Shell(app: AppState, mem: Memories) {
     val overReq = remember { FocusRequester() }
     val overlay = app.stack.size > 1
     val Cancel = FocusRequester.Cancel
-    // Rechts aus dem Menü: zuletzt markiertes Element wiederherstellen, sonst erstes Element der Seite
+    /**
+     * Fokus in den Inhalt der obersten Ebene, mit Prüfung, ob er wirklich ankam. Seiten mit Reihen haben eine feste
+     * Steuerfläche; sonst zuletzt markiertes Element, sonst erstes Element. (Die gemerkte Position allein konnte nach
+     * schnellem Hin und Her ins Leere zeigen: dann hing der Fokus im Menü fest.)
+     */
+    fun arrived() = !app.railFocused && (if (app.stack.size > 1) app.overHas else app.baseHas)
+    fun tryContent(step: Int): Boolean {
+        val lvl = app.stack.size
+        val r = if (lvl > 1) overReq else baseReq
+        val rows = app.rowsAt[lvl]
+        val ways = listOf<() -> Unit>(
+            { if (rows != null) rows.requestFocus() else r.restoreFocusedChild() },
+            { app.entry?.requestFocus() },
+            { r.requestFocus() },
+        )
+        for (i in ways.indices) { runCatching { ways[(i + step) % ways.size]() }; if (arrived()) return true }
+        return false
+    }
+    val job = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val enterContent: () -> Unit = {
-        val r = if (app.stack.size > 1) overReq else baseReq
-        runCatching { if (!r.restoreFocusedChild()) r.requestFocus() }
+        job[0]?.cancel()
+        if (!tryContent(0)) job[0] = scope.launch {
+            for (n in 1..8) { kotlinx.coroutines.delay(60); if (arrived() || tryContent(n)) break }
+        }
     }
     // nach jedem Tastendruck im Inhalt die aktuelle Position merken (Taste losgelassen = Fokus steht schon)
     fun Modifier.track(r: FocusRequester) = onPreviewKeyEvent { e ->
@@ -107,7 +127,8 @@ fun Shell(app: AppState, mem: Memories) {
             kotlinx.coroutines.CoroutineScope(scope.coroutineContext).launch {
                 kotlinx.coroutines.delay(220)
                 val e = app.entry
-                runCatching { if (e != null) e.requestFocus() else if (app.stack.size > 1) overReq.requestFocus() else baseReq.requestFocus() }
+                runCatching { e?.requestFocus() }
+                if (!arrived()) enterContent()
             }
         }
         app.openRail = { runCatching { railReq.requestFocus() } }
@@ -119,9 +140,9 @@ fun Shell(app: AppState, mem: Memories) {
         if (overlay || app.backFromRail) { app.backFromRail = false; return@LaunchedEffect }
         repeat(6) { i ->
             if (app.stack.size > 1) return@LaunchedEffect
-            runCatching { if (i < 3) baseReq.requestFocus() else (app.entry ?: baseReq).requestFocus() }
+            tryContent(i / 3)
             kotlinx.coroutines.delay(60)
-            if (app.baseHas && !app.railFocused) return@LaunchedEffect
+            if (arrived()) return@LaunchedEffect
         }
     }
     // Hauptseite unter einer fertig eingeblendeten Unterseite nicht zeichnen (spart GPU-Arbeit)
@@ -138,7 +159,7 @@ fun Shell(app: AppState, mem: Memories) {
                     .onFocusChanged { app.baseHas = it.hasFocus }
                     .focusRequester(baseReq)
                     .focusProperties {
-                        enter = { if (app.stack.size > 1) Cancel else if (baseReq.restoreFocusedChild()) Cancel else FocusRequester.Default }
+                        enter = { if (app.stack.size > 1) Cancel else FocusRequester.Default }
                         // nur Pfeiltasten begrenzen; Sprünge per Code (neue Seite öffnet) nie blockieren
                         exit = { d ->
                             when (d) {
@@ -149,7 +170,7 @@ fun Shell(app: AppState, mem: Memories) {
                         }
                     }
                     .focusGroup(),
-            ) { androidx.compose.runtime.CompositionLocalProvider(LocalMayFocus provides { app.stack.size == 1 }) { MainScreen(app, mem) } }
+            ) { androidx.compose.runtime.CompositionLocalProvider(LocalMayFocus provides { app.stack.size == 1 }, LocalLevel provides 1) { MainScreen(app, mem) } }
 
             // Unterseiten: vorwärts gleitet die neue Seite von rechts herein, zurück gleitet die obere weg
             Box(
@@ -212,7 +233,7 @@ fun Shell(app: AppState, mem: Memories) {
                                     ok && System.currentTimeMillis() - openedAt < 1200
                                 }
                                 .onFocusChanged { pageHas = it.hasFocus }.focusRequester(pageReq).focusGroup(),
-                        ) {
+                        ) { androidx.compose.runtime.CompositionLocalProvider(LocalLevel provides d) {
                             when (s) {
                                 de.lychtlos.fundustv.Screen.Main -> Unit
                                 de.lychtlos.fundustv.Screen.Login -> LoginScreen(app)
@@ -221,13 +242,13 @@ fun Shell(app: AppState, mem: Memories) {
                                 is de.lychtlos.fundustv.Screen.Person -> androidx.compose.runtime.key("p" + s.id, d) { PersonScreen(app, s) }
                                 de.lychtlos.fundustv.Screen.Planner -> PlannerScreen(app)
                                 de.lychtlos.fundustv.Screen.Tonight -> TonightScreen(app)
-                            }
+                            } }
                         }
                     }
                 }
             }
         }
-        if (rail) Rail(app, railReq, { if (app.stack.size > 1) overReq else baseReq }, enterContent) { app.railFocused = it }
+        if (rail) Rail(app, railReq, enterContent) { app.railFocused = it }
     }
 }
 
@@ -272,7 +293,7 @@ private fun iconOf(t: Tab): ImageVector = when (t) {
 }
 
 @Composable
-private fun Rail(app: AppState, railReq: FocusRequester, contentReq: () -> FocusRequester, enterContent: () -> Unit, onFocus: (Boolean) -> Unit) {
+private fun Rail(app: AppState, railReq: FocusRequester, enterContent: () -> Unit, onFocus: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val w by animateDpAsState(if (open) 250.dp else 84.dp, androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "rail")
     Column(
@@ -285,7 +306,7 @@ private fun Rail(app: AppState, railReq: FocusRequester, contentReq: () -> Focus
             .focusProperties {
                 exit = { d ->
                     when (d) {
-                        androidx.compose.ui.focus.FocusDirection.Right -> contentReq()
+                        androidx.compose.ui.focus.FocusDirection.Right -> { enterContent(); androidx.compose.ui.focus.FocusRequester.Cancel }
                         androidx.compose.ui.focus.FocusDirection.Left, androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down -> androidx.compose.ui.focus.FocusRequester.Cancel
                         else -> androidx.compose.ui.focus.FocusRequester.Default
                     }
