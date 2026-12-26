@@ -344,7 +344,7 @@ private fun Rail(app: AppState, railReq: FocusRequester, enterContent: () -> Uni
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp).graphicsLayer { this.alpha = alpha }, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
                     mine.chunked(cols).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            row.forEachIndexed { i, p -> ProviderDot(app, p, sz.coerceAtLeast(20.dp), if (i == row.lastIndex) enterContent else null) }
+                            row.forEachIndexed { i, p -> ProviderDot(app, p, sz.coerceAtLeast(20.dp), if (i == row.lastIndex) enterContent else null, first = i == 0) }
                         }
                     }
                 }
@@ -358,6 +358,12 @@ private fun Rail(app: AppState, railReq: FocusRequester, enterContent: () -> Uni
 private fun providerKey(n: String) = n.lowercase()
     .replace(Regex("\\b(standard|basic)?\\s*with ads\\b|\\bmit werbung\\b|\\bamazon channel\\b"), "")
     .replace(Regex("[^a-z0-9+]"), "")
+
+/**
+ * Pfeil links am linken Rand des Menüs: nichts tun. Ohne diese Sperre sprang der Fokus bei einem Druck zu viel auf die
+ * Logos der Dienste (sie liegen etwas weiter links), und „rechts“ lief erst durch die Logos statt zurück in den Inhalt.
+ */
+private fun Modifier.stopLeft(): Modifier = onPreviewKeyEvent { e -> e.key == androidx.compose.ui.input.key.Key.DirectionLeft }
 
 /** Pfeil rechts auf einem Menüeintrag am rechten Rand: direkt zurück in den Inhalt */
 private fun Modifier.toContentOnRight(toContent: (() -> Unit)?): Modifier =
@@ -379,7 +385,7 @@ private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: Strin
     val sel = app.tab == t
     Surface(
         onClick = { app.toTab(t); app.afterNav?.invoke() },
-        modifier = Modifier.fillMaxWidth().height(46.dp).let { if (req != null) it.focusRequester(req) else it }.toContentOnRight(toContent),
+        modifier = Modifier.fillMaxWidth().height(46.dp).let { if (req != null) it.focusRequester(req) else it }.stopLeft().toContentOnRight(toContent),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (sel) C.accent.copy(alpha = 0.16f) else Color.Transparent,
@@ -406,10 +412,10 @@ private fun RailItem(app: AppState, t: Tab, open: Boolean, n: Int?, label: Strin
 }
 
 @Composable
-private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz: androidx.compose.ui.unit.Dp, toContent: (() -> Unit)?) {
+private fun ProviderDot(app: AppState, p: de.lychtlos.fundustv.data.Provider, sz: androidx.compose.ui.unit.Dp, toContent: (() -> Unit)?, first: Boolean = false) {
     Surface(
         onClick = { app.go(de.lychtlos.fundustv.Screen.Provider(p.id, p.name, p.logo)); app.afterNav?.invoke() },
-        modifier = Modifier.size(sz).toContentOnRight(toContent),
+        modifier = Modifier.size(sz).let { if (first) it.stopLeft() else it }.toContentOnRight(toContent),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(sz / 6)),
         colors = ClickableSurfaceDefaults.colors(containerColor = C.surface, focusedContainerColor = C.ink),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.12f),
