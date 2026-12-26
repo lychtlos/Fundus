@@ -165,7 +165,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
         )
         BoxWithConstraints(
             Modifier.weight(1f).fillMaxWidth().clipToBounds()
-                .onFocusChanged { ctrlFocused = it.isFocused }
+                .onFocusChanged { ctrlFocused = it.isFocused; app.ctrlHas = it.isFocused }
                 .focusRequester(ctrl)
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

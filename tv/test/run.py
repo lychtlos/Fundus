@@ -124,6 +124,59 @@ def rows_page(name, tab):
         s = key("DPAD_RIGHT"); check(name + "-aus-menue", s, 1, False)
     ok(f"{name}: {depth + 1} Reihen, Kopfzeile, Menü und zurück")
 
+def burst(*codes):
+    """Tasten ohne Pause hintereinander"""
+    trail.extend(codes)
+    adb("shell", "input", "keyevent", *["KEYCODE_" + c for c in codes]); time.sleep(0.9)
+
+def probe(where):
+    """Navigiert die Seite wirklich? Die Markierung muss auf Pfeile reagieren (Fokus allein reicht nicht)."""
+    s = state()
+    if not check(where, s, 1, False): return False
+    a = pos(s); s = key("DPAD_RIGHT")
+    if pos(s) == a: s = key("DPAD_LEFT")
+    if pos(s) == a or not s.get("ctrl"): fail(where, f"Markierung bewegt sich nicht ({a})", s); return False
+    return True
+
+def to_rail():
+    s = state()
+    for _ in range(14):
+        if s.get("rail"): return True
+        s = key("DPAD_LEFT")
+    return bool(s.get("rail"))
+
+def menu_stress(tab):
+    """hin und her, ins Menü, zurück, weiter navigieren: in allen Spielarten"""
+    n = "menue-" + tab
+    def fresh():
+        start(); link("fundus://tab/" + tab); time.sleep(3.5)
+    fresh(); good = 0
+    def run(name, f):
+        nonlocal good
+        trail.append("[" + name + "]")
+        f()
+        if probe(n + "-" + name): good += 1
+        else: fresh()
+    R, L, D, U, C = "DPAD_RIGHT", "DPAD_LEFT", "DPAD_DOWN", "DPAD_UP", "DPAD_CENTER"
+    def back(): to_rail(); key(R)
+    run("einfach", lambda: (key(R), key(R), key(L), back()))
+    run("zweimal", lambda: (back(), back(), back()))
+    run("reihen", lambda: (key(D), key(R), key(R), key(U), key(R), key(D), back()))
+    run("schnell", lambda: (burst(R, R, R, L, L, L, L, L, L, L), to_rail(), key(R)))
+    run("sehr-schnell", lambda: (burst(R, R, L, L, L, L, L, L, R, R)))
+    run("halten", lambda: (burst(R, R, R, R, R), link("fundus://test/hold"), time.sleep(2.5), key(R)))
+    run("halten-warten", lambda: (burst(R, R, R, R, R), link("fundus://test/hold"), time.sleep(8), key(R)))
+    run("im-menue", lambda: (to_rail(), key(D), key(U), key(U), key(D), key(D), key(R)))
+    run("dienste", lambda: (to_rail(), [key(D) for _ in range(7)], [key(R) for _ in range(4)]))
+    run("oeffnen", lambda: (key(R), key(C), time.sleep(2.5), key("BACK"), time.sleep(1), back()))
+    run("oeffnen-menue", lambda: (key(C), time.sleep(2.5), to_rail(), key(R), key("BACK"), time.sleep(1), back()))
+    run("oeffnen-im-menue-zurueck", lambda: (key(C), time.sleep(2.5), to_rail(), key("BACK"), time.sleep(1), key(R)))
+    run("kopfzeile", lambda: ([key(U) for _ in range(4)], to_rail(), key(R), key(D), key(D)))
+    run("klick-selbe-seite", lambda: (to_rail(), key(C), time.sleep(1), back()))
+    run("klick-andere-seite", lambda: (to_rail(), key(D), key(D), key(C), time.sleep(1.5), back()))
+    run("lange-im-menue", lambda: (to_rail(), time.sleep(100), key(R)))
+    ok(f"{n}: {good} von 16 Wegen ins Menü und zurück")
+
 def detail(name, m, i):
     link(f"fundus://title/{m}/{i}"); time.sleep(5)
     s = state(); shot(name)
@@ -157,6 +210,9 @@ def detail(name, m, i):
 def main():
     s = start(); time.sleep(3); shot("start")
     check("start", state(), 1)
+    for t in ["tips", "watch"]:
+        try: menu_stress(t)
+        except Exception as e: fail("menue-" + t, f"Testfehler {type(e).__name__}: {e}")
     for n, t in [("entdecken", "tips"), ("merkliste", "watch"), ("favoriten", "fav"), ("neu", "news"), ("verfolgt", "follow")]:
         try: rows_page(n, t)
         except Exception as e: fail(n, f"Testfehler {type(e).__name__}: {e}")
@@ -209,7 +265,7 @@ def main():
     head = f"{len(fails)} Fehler, {len(lines)} Abläufe in Ordnung"
     open(os.path.join(OUT, "bericht.md"), "w").write("# Bedientest Fundus TV\n\n" + head + "\n\n" + "\n".join(lines) + "\n\n" + "\n".join("- ✗ " + f for f in fails) + "\n")
     print(f"::{'error' if fails else 'notice'} title=Bedientest::{head}")
-    for f in fails[:8]: print("::error title=Bedientest::" + f.replace("%", "%25")[:900])
+    for f in fails[:10]: print("::error title=Bedientest::" + f.replace("%", "%25")[:900])
     sys.exit(1 if fails else 0)
 
 main()

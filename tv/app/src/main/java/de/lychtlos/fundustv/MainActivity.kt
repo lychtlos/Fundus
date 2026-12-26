@@ -64,11 +64,23 @@ class MainActivity : ComponentActivity() {
         return handled
     }
 
+    /** Test: Pfeil links 1,2 s gehalten, mit Wiederholungen wie von der Fernbedienung */
+    private fun holdLeft() = lifecycleScope.launch {
+        val k = android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        val t0 = android.os.SystemClock.uptimeMillis()
+        var r = 0
+        while (android.os.SystemClock.uptimeMillis() - t0 < 1200) {
+            dispatchKeyEvent(android.view.KeyEvent(t0, android.os.SystemClock.uptimeMillis(), android.view.KeyEvent.ACTION_DOWN, k, r))
+            delay(if (r++ == 0) 400 else 50)
+        }
+        dispatchKeyEvent(android.view.KeyEvent(t0, android.os.SystemClock.uptimeMillis(), android.view.KeyEvent.ACTION_UP, k, 0))
+    }
+
     /** Zustand für die automatischen Tests (nur Debug-Build), siehe tv/test/run.py */
     private var logN = 0
     private fun logFocus() {
         val o = org.json.JSONObject().put("n", ++logN).put("ready", app.ready).put("loading", app.loading).put("tab", app.tab.name).put("screen", app.screen.javaClass.simpleName).put("depth", app.stack.size)
-            .put("rail", app.railFocused).put("base", app.baseHas).put("over", app.overHas).put("marked", app.marked)
+            .put("rail", app.railFocused).put("base", app.baseHas).put("over", app.overHas).put("ctrl", app.ctrlHas).put("marked", app.marked)
             .put("dialog", app.reasonAsk != null || app.rateAsk != null || app.update != null || app.trailer != null)
         android.util.Log.i("FundusTest", o.toString())
     }
@@ -184,7 +196,7 @@ class MainActivity : ComponentActivity() {
                     app.toTab(app.tab)
                     app.go(Screen.Detail(t))
                 }
-                "test" -> if (BuildConfig.DEBUG) app.reasonAsk = app.fundus.watchlist().firstOrNull()
+                "test" -> if (BuildConfig.DEBUG) { if (u.lastPathSegment == "hold") { holdLeft(); return@launch } else app.reasonAsk = app.fundus.watchlist().firstOrNull() }
                 "planner" -> { app.toTab(app.tab); app.go(Screen.Planner) }
                 "tonight" -> { app.toTab(app.tab); app.go(Screen.Tonight) }
                 "tab" -> app.toTab(when (u.pathSegments.getOrNull(0) ?: u.lastPathSegment) {

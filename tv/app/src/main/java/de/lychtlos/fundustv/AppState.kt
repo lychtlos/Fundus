@@ -79,6 +79,7 @@ class AppState(ctx: Context) {
     /** nur für die automatischen Tests: welche Ebene hat den Fokus, welcher Titel ist markiert */
     var baseHas = false
     var overHas = false
+    var ctrlHas = false
     var marked = ""
     /** Notanker: Fokus zurück auf die sichtbare Seite holen (wenn Pfeiltasten ins Leere gehen) */
     var recoverFocus: (() -> Unit)? = null
