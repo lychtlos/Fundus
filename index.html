@@ -327,7 +327,7 @@ select.inp{flex:0 1 220px}
 .chip-ic svg{width:15px;height:15px}
 .pk-hint{padding:26px 0;text-align:center;color:var(--ink-2)}
 .fbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:14px}
-.fl{display:grid;gap:3px}
+.fl{display:grid;gap:3px}.fl-own{height:34px;align-self:flex-end}
 .fl .inp{flex:none;padding:6px 8px;font-size:13.5px;min-width:130px;max-width:100%}
 .art-btn{border:0;padding:0;background:none;cursor:pointer;align-self:start;display:block;border-radius:6px}
 .art-btn:hover .art{filter:brightness(1.06)}
@@ -530,6 +530,7 @@ const isDocI=it=>!!it&&(it.m==='film'||it.m==='serie')&&(((it.gids||[]).includes
 const kindM=it=>isDocI(it)?'doku':it.m;
 const isFS=m=>m==='film'||m==='serie';
 const IC={
+  ticket:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v3.5a1.5 1.5 0 0 0 0 3V17H4v-3.5a1.5 1.5 0 0 0 0-3z"/><path d="M14 7.5v1.5M14 11.2v1.6M14 15v1.5"/></svg>',
   star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></svg>',
   starF:'<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></svg>',
   plan:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>',
@@ -1476,7 +1477,9 @@ function sortF(m,list){const f=flt(m);
   if(f.sort==='new')return list.slice().sort((a,b)=>(parseInt(b.it.year)||0)-(parseInt(a.it.year)||0));
   return list}
 function filterBar(m){
-  if(!ui.pool[m]||!ui.pool[m].length)return '';
+  /* „Nur meine Dienste“ gehört zum Filter und bleibt auch bei leerer Auswahl erreichbar */
+  const own=isFS(m)&&S.settings.providers.length?'<button class="chip fl-own" data-act="ownTog" aria-pressed="'+!!S.settings.onlyMine+'">Nur meine Dienste</button>':'';
+  if(!ui.pool[m]||!ui.pool[m].length)return own?'<div class="fbar">'+own+'</div>':'';
   const f=flt(m);const pool=ui.pool[m].filter(c=>!S.items[c.it.k]);
   const gc={};pool.forEach(c=>(c.it.genres||[]).forEach(g=>gc[g]=(gc[g]||0)+1));
   const gs=Object.entries(gc).sort((a,b)=>b[1]-a[1]);if(f.g&&!gc[f.g])gs.unshift([f.g,0]);
@@ -1485,6 +1488,7 @@ function filterBar(m){
   if(m!=='musik'&&m!=='podcast')h+=sel('f-y','y','Jahr',YEARS);
   if(isFS(m)||m==='game')h+=sel('f-r','r','Bewertung',[['0','Jede'],['6','ab ★ 6'],['7','ab ★ 7'],['8','ab ★ 8']]);
   h+=sel('f-s','sort','Sortierung',[['match','Passend zuerst']].concat(isFS(m)||m==='game'?[['rating','Beste Bewertung']]:[]).concat(m!=='musik'&&m!=='podcast'?[['new','Neueste zuerst']]:[]));
+  h+=own;
   if(fltActive(m))h+='<button class="btn ghost" data-act="fltReset" data-m="'+m+'">Zurücksetzen</button>';
   return h+'</div>';
 }
@@ -1581,7 +1585,7 @@ addEventListener('resize',()=>{if(tabInd)tabInd.style.opacity='0';placeInd()});
 function renderTabs(){
   renderAcct();
   const wl=Object.values(S.items).filter(x=>x.status==='watch').length;
-  const nn=ui.rel&&ui.rel.list?ui.rel.list.filter(e=>e.isNew).length:0;
+  const nn=ui.rel&&ui.rel.list?ui.rel.list.filter(e=>e.isNew&&e.kind!=='konzert').length:0;
   const av=SYNC.user&&SYNC.user.photo?'<img class="tab-av" src="'+esc(SYNC.user.photo)+'" alt="" referrerpolicy="no-referrer">':null;
   $('#tabs').innerHTML=TABS.map(([id,l,sl,ic])=>'<button class="tab" data-act="tab" data-tab="'+id+'"'+(ui.tab===id?' aria-current="page"':'')+' aria-label="'+l+'"><span class="tab-ic">'+(id==='einstellungen'&&av?av:IC[ic])+(id==='neu'&&nn?'<span class="count">'+nn+'</span>':'')+(id==='merkliste'&&wl?'<span class="cnt2">'+wl+'</span>':'')+'</span><span class="tab-l">'+l+'</span><span class="tab-s">'+sl+'</span></button>').join('');
   placeInd();
@@ -1682,7 +1686,7 @@ const VIEWS={
   entdecken(){
     const fs=ui.med==='alle'||isFS(ui.med);
     let h='<div class="head"><h2>'+(ui.med==='alle'?'Für Dich':'<span class="h-ic f-'+ui.med+'">'+IC['m_'+ui.med]+'</span>'+MEDIA[ui.med].label)+'</h2>';
-    if(fs)h+='<label class="switch"><input type="checkbox" id="sw-only" data-set="onlyMine"'+(S.settings.onlyMine?' checked':'')+(S.settings.providers.length?'':' disabled')+'> Nur meine Dienste</label>';
+    if(ui.med==='alle')h+='<label class="switch"><input type="checkbox" id="sw-only" data-set="onlyMine"'+(S.settings.onlyMine?' checked':'')+(S.settings.providers.length?'':' disabled')+'> Nur meine Dienste</label>';
     if(fs)h+='<button class="btn pri" data-act="tonight">'+IC.moon+'Heute Abend</button>';
     h+='</div>';
     const act=(ui.med==='alle'?RULE_M:[ui.med]).filter(rulesActive);
@@ -1708,9 +1712,10 @@ const VIEWS={
     const noneN=av0.filter(i=>Array.isArray(WAV[i.k])&&!WAV[i.k].length).length;
     const mineIds=new Set((S.settings.providers||[]).map(Number));
     const pl=Object.entries(pc).sort((a,b)=>b[1].n-a[1].n||a[1].name.localeCompare(b[1].name,'de'));
-    if(ui.wlP&&ui.wlP!=='-'&&!pc[ui.wlP])ui.wlP=null;
-    if(pl.length||noneN)h+='<div class="chips" style="margin:-6px 0 14px"><button class="chip" data-act="wlP" data-p="" aria-pressed="'+!ui.wlP+'">Alle Dienste</button>'+pl.map(([k,e])=>'<button class="chip" data-act="wlP" data-p="'+esc(k)+'" aria-pressed="'+(ui.wlP===k)+'">'+(e.ids.some(id=>mineIds.has(Number(id)))?'✓ ':'')+esc(e.name)+' <span class="note">'+e.n+'</span></button>').join('')+(noneN?'<button class="chip" data-act="wlP" data-p="-" aria-pressed="'+(ui.wlP==='-')+'">Bei keinem Dienst <span class="note">'+noneN+'</span></button>':'')+(av0.some(i=>!(i.k in WAV))?'<span class="note" style="align-self:center">lädt …</span>':'')+'</div>';
-    const pOk=i=>!ui.wlP||(ui.wlP==='-'?(Array.isArray(WAV[i.k])&&!WAV[i.k].length):(WAV[i.k]||[]).some(p=>p.k===ui.wlP));
+    const isMine=p=>mineIds.has(Number(p.id));const mineN=av0.filter(i=>(WAV[i.k]||[]).some(isMine)).length;
+    if(ui.wlP&&ui.wlP!=='-'&&ui.wlP!=='*'&&!pc[ui.wlP])ui.wlP=null;
+    if(pl.length||noneN)h+='<div class="chips" style="margin:-6px 0 14px"><button class="chip" data-act="wlP" data-p="" aria-pressed="'+!ui.wlP+'">Alle Dienste</button>'+(mineIds.size?'<button class="chip" data-act="wlP" data-p="*" aria-pressed="'+(ui.wlP==='*')+'">Nur meine Dienste <span class="note">'+mineN+'</span></button>':'')+pl.map(([k,e])=>'<button class="chip" data-act="wlP" data-p="'+esc(k)+'" aria-pressed="'+(ui.wlP===k)+'">'+(e.ids.some(id=>mineIds.has(Number(id)))?'✓ ':'')+esc(e.name)+' <span class="note">'+e.n+'</span></button>').join('')+(noneN?'<button class="chip" data-act="wlP" data-p="-" aria-pressed="'+(ui.wlP==='-')+'">Bei keinem Dienst <span class="note">'+noneN+'</span></button>':'')+(av0.some(i=>!(i.k in WAV))?'<span class="note" style="align-self:center">lädt …</span>':'')+'</div>';
+    const pOk=i=>!ui.wlP||(ui.wlP==='*'?(WAV[i.k]||[]).some(isMine):ui.wlP==='-'?(Array.isArray(WAV[i.k])&&!WAV[i.k].length):(WAV[i.k]||[]).some(p=>p.k===ui.wlP));
     const gOk=i=>(!ui.wlG||wlGenres(i).includes(ui.wlG))&&pOk(i);
     const all=all0.filter(gOk);
     if(!all.length)return h+'<div class="empty">'+emptyIc('mark')+'<p>'+(ui.med==='alle'?'Merkliste leer.':'Keine '+MEDIA[ui.med].label+' auf der Merkliste.')+'</p><button class="btn pri" data-act="addOpen">'+IC.plus+'Titel hinzufügen</button><button class="btn" data-act="tab" data-tab="entdecken">Zu den Vorschlägen</button></div>';
@@ -1723,29 +1728,35 @@ const VIEWS={
       h+='<section class="sec f-'+m+'"><div class="sec-h"><h3>'+secT(m)+' <span class="st">'+its.length+'</span></h3>'+(m==='musik'&&MODE==='live'&&ytAllowed()?'<button class="btn" data-act="ytOpen">'+IC.play+'Playlist</button>':'')+'</div><div class="grid">'+its.map(i=>card(i,'watch',W[i.k]&&W[i.k].why?[W[i.k].why]:null,!!W[i.k])).join('')+'</div></section>'});
     return h;
   },
+  /* Konzerte: Ticketmaster (im selben Prüflauf wie die Neuerscheinungen) und KI-Funde, nach Monaten */
+  konzerte(){
+    relInit();const R0=ui.rel;
+    let h='<div class="head"><h2>Konzerte</h2><button class="btn pri" data-act="check"'+(R0.busy?' disabled':'')+'>'+IC.ticket+(R0.busy?'Prüfe …':'Jetzt prüfen')+'</button></div>';
+    if(R0.busy)h+=relProg(R0);
+    const L=concertList();
+    if(MODE==='live'&&!concertsOn())h+='<p class="note" style="margin:0 0 12px">'+(S.settings.concerts===false?'Konzerte sind ausgeschaltet. ':'Für Konzerte in Deiner Nähe fehlt die PLZ. ')+'<button class="tbtn" data-act="drTab" data-tab="einstellungen" style="text-decoration:underline">Einstellungen</button></p>';
+    if(!L.length)return h+(R0.busy?skel(3):'<div class="empty">'+emptyIc('ticket')+'<p>'+(byStatus('musik','like').concat(byStatus('musik','watch')).length?'Gerade keine Konzerte Deiner Künstler im Umkreis.':'Noch keine Künstler auf Deinen Listen.')+'</p></div>')+relNote();
+    let mo='';L.forEach(e=>{const x=String(e.date).slice(0,7);if(x!==mo){if(mo)h+='</div>';mo=x;h+='<div class="subh">'+new Date(x+'-15').toLocaleDateString('de-DE',{month:'long',year:'numeric'})+'</div><div class="rel">'}h+=evRow(e)});
+    return h+'</div>'+relNote();
+  },
   neu(){
     let h='<div class="head"><h2>Neuerscheinungen</h2><button class="btn pri" data-act="check"'+(ui.rel&&ui.rel.busy?' disabled':'')+'>'+IC.bell+(ui.rel&&ui.rel.busy?'Prüfe …':'Jetzt prüfen')+'</button></div>';
-    if(!ui.rel){const c=relLoad();ui.rel={busy:false,list:c?c.list:[],at:c&&c.at,errors:0};
-      if(!c||Date.now()-c.at>6*H)queueMicrotask(checkReleases)}
-    const R0=ui.rel;
-    if(R0.busy)h+='<div class="relprog"><div class="bar"><i style="width:'+(R0.total?Math.round(100*R0.done/R0.total):0)+'%"></i></div><span class="note">'+R0.done+' / '+R0.total+(R0.fresh&&R0.fresh.length?' · '+R0.fresh.length+' Treffer':'')+'</span></div>';
+    relInit();const R0=ui.rel;
+    if(R0.busy)h+=relProg(R0);
     h+=medFilterBar();
-    const L0=(R0.busy&&R0.fresh&&R0.fresh.length?R0.fresh:R0.list).filter(e=>medOk(e.src?kindM(e.src):e.m));
+    const L0=relCur().filter(e=>e.kind!=='konzert'&&medOk(e.src?kindM(e.src):e.m));
     const isFol=e=>isFolK(e.src.k);
     const nf=folList().length;
     if(nf&&medOk('serie'))h+='<p class="note" style="margin:0 0 8px"><span class="fol-key"></span> <button class="tbtn" data-act="drTab" data-tab="verfolgt" style="text-decoration:underline">Verfolgt ('+nf+')</button></p>';
     const recent=e=>{const d=String(e.date);return d.length===4?+d>=new Date().getFullYear():dayDiff(d)>=-84};
-    const L=dedupeEv(L0.filter(recent)).concat(aiConcertEv(L0));
+    const L=dedupeEv(L0.filter(recent));
     const RD=aiRadar().filter(e=>medOk(e.m));
     if(!L.length&&!RD.length)return h+(R0.busy?skel(3):'<div class="empty">'+emptyIc('bell')+'<p>Nichts Neues.</p></div>')+relNote();
     if(R0.busy&&!(R0.fresh&&R0.fresh.length))h+='<p class="note" style="margin:0 0 8px">Letzter Stand</p>';
-    const conc=L.filter(e=>e.kind==='konzert').sort((a,b)=>String(a.date).localeCompare(String(b.date)));
-    const up=L.filter(e=>e.up&&e.kind!=='konzert'),past=L.filter(e=>!e.up&&e.kind!=='konzert');
+    const up=L.filter(e=>e.up),past=L.filter(e=>!e.up);
     if(up.length)h+='<div class="subh">Kommend</div><div class="rel">'+up.map(evRow).join('')+'</div>';
     if(past.length)h+='<div class="subh">Erschienen</div><div class="rel">'+past.map(evRow).join('')+'</div>';
     if(RD.length)h+='<div class="subh">✦ Release-Radar</div><div class="rel">'+RD.map(evRow).join('')+'</div>';
-    if(conc.length)h+='<div class="subh">Konzerte</div><div class="rel">'+conc.map(evRow).join('')+'</div>';
-    else if(MODE==='live'&&medOk('musik')&&!concertsOn()&&byStatus('musik','like').length)h+='<p class="note" style="margin-top:14px">Konzerte: PLZ in den Einstellungen.</p>';
     if(!R0.busy&&(R0.errors||R0.skipped))h+='<p class="note" style="margin-top:10px">'+[R0.errors?R0.errors+' nicht geprüft':'',R0.skipped?R0.skipped+' übersprungen':''].filter(Boolean).join(' · ')+'</p>';
     return h+relNote();
   },
@@ -1878,6 +1889,11 @@ function aiRadar(){
     return {id:'radar:'+r.rid,m:r.m,date:r.date,up:dayDiff(r.date)>0,label:r.m==='buch'?'Neues Buch':'Neues Album',text:r.title+(r.why?' · ✦ '+r.why:''),img:r.img,link:r.link,src};
   }).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 }
+function relInit(){if(ui.rel)return;const c=relLoad();ui.rel={busy:false,list:c?c.list:[],at:c&&c.at,errors:0};if(!c||Date.now()-c.at>6*H)queueMicrotask(checkReleases)}
+const relCur=()=>{const R=ui.rel;return !R?[]:R.busy&&R.fresh&&R.fresh.length?R.fresh:R.list||[]};
+const relProg=R=>'<div class="relprog"><div class="bar"><i style="width:'+(R.total?Math.round(100*R.done/R.total):0)+'%"></i></div><span class="note">'+R.done+' / '+R.total+(R.fresh&&R.fresh.length?' · '+R.fresh.length+' Treffer':'')+'</span></div>';
+/* kommende Konzerte aus beiden Quellen, nächstes zuerst */
+function concertList(){const src=ui.rel?relCur():(relLoad()||{}).list||[];const a=dedupeEv(src.filter(e=>e.kind==='konzert'&&dayDiff(e.date)>=0));return a.concat(aiConcertEv(a)).sort((x,y)=>String(x.date).localeCompare(String(y.date)))}
 function relNote(){return '<p class="note" style="margin-top:18px">Geprüft: '+fmtDT(S.lastCheck)+'</p>'}
 function evRow(e){
   const M=MEDIA[e.m];const d=String(e.date);let big,small;
@@ -1913,7 +1929,7 @@ async function checkReleases(opts={}){
   ui.rel={busy:true,list:prev,fresh:[],done:0,total:jobs.length,errors:0,skipped:0,at:ui.rel&&ui.rel.at};render();
   const ev=[],seenId=new Set();let errors=0,skipped=0,done=0,lastPaint=0;
   const paint=(force)=>{if(run!==relRun)return;const now=Date.now();if(!force&&now-lastPaint<700)return;lastPaint=now;
-    ui.rel={...ui.rel,fresh:relSort(ev.slice()),done,errors,skipped};if(ui.tab==='neu'){const y=window.scrollY;render();window.scrollTo(0,y)}};
+    ui.rel={...ui.rel,fresh:relSort(ev.slice()),done,errors,skipped};if(ui.tab==='neu'||ui.tab==='konzerte'){const y=window.scrollY;render();window.scrollTo(0,y)}};
   try{
     await pool(jobs,4,async j=>{
       if(Date.now()-t0>180000){skipped++;done++;return}
@@ -2499,6 +2515,7 @@ const ACT={
     try{history.replaceState({tab:ui.tab,med:ui.med},'')}catch(e){}render();window.scrollTo({top:0})},
   wlG(b){ui.wlG=b.dataset.g||null;render()},
   wlP(b){ui.wlP=b.dataset.p||null;render()},
+  ownTog(){S.settings.onlyMine=!S.settings.onlyMine;save();resetPools(['film','serie']);render()},
   async dRadar(){const D=ui.detail;if(!D||D.radarBusy)return;const it=S.items[D.k]?{...D.it,...S.items[D.k]}:D.it;const A=adapter(it.m);if(!A||!A.releases)return;
     D.radarBusy=true;renderDetail();try{D.radar=(await timeout(A.releases(it),25000)).map(e=>({...e,src:it}))}catch(e){D.radar=[]}D.radarBusy=false;D.radarDone=true;if(ui.detail===D)renderDetail()},
   medAll(){ui.med='alle';if(ui.tab==='suchen'&&ui.gs)ui.gs.m='alle';render()},
@@ -2646,6 +2663,7 @@ function renderDrawer(){
     NAV.map(m=>item('drMed','data-m="'+m+'"',IC['m_'+m],MEDIA[m].label,isE&&ui.med===m,cnt(m)?'<span class="dr-n">'+cnt(m)+'</span>':'')).join('')+'</nav>'+
     '<div class="dr-sec dr-bottom">'+
     item('drTab','data-tab="verfolgt"',IC.play,'Verfolgt',ui.tab==='verfolgt',folList().length?'<span class="dr-n">'+folList().length+'</span>':'')+
+    item('drTab','data-tab="konzerte"',IC.ticket,'Konzerte',ui.tab==='konzerte',(n=>n?'<span class="dr-n">'+n+'</span>':'')(concertList().length))+
     item('drTab','data-tab="favoriten"',IC.star,'Favoriten',ui.tab==='favoriten',favList().length?'<span class="dr-n">'+favList().length+'</span>':'')+
     item('drTab','data-tab="planer"',IC.plan,'Abo-Planer',ui.tab==='planer','')+
     item('drTab','data-tab="einstellungen"',av,SYNC.user?esc(SYNC.user.name||'Profil'):'Einstellungen',ui.tab==='einstellungen',SYNC.user?'<span class="dr-sub">Einstellungen</span>':'')+

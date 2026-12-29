@@ -235,7 +235,7 @@ private fun DetailBody(app: AppState, start: Title) {
                         },
                         fontSize = 15.sp, color = C.ink2, modifier = Modifier.padding(bottom = 10.dp),
                     )
-                    LazyRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(start = 8.dp, end = 56.dp, top = 4.dp, bottom = 4.dp)) {
+                    LazyRow(Modifier.offset(x = (-20).dp), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(start = 20.dp, end = 56.dp, top = 6.dp, bottom = 6.dp)) {
                         items(watchable, key = { it.id }) { p ->
                             val own = p.id in mine
                             val installed = remember(p.id) { Launcher.isInstalled(ctx, p) }

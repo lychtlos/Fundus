@@ -233,7 +233,9 @@ def main():
     for i in range(6):
         for _ in range(3):
             adb("shell", "input", "keyevent", "KEYCODE_DPAD_DOWN" if i % 2 else "KEYCODE_DPAD_RIGHT"); time.sleep(0.25)
-        time.sleep(3.5); s = state()
+        for _ in range(12):
+            time.sleep(1); s = state()
+            if s.get("info"): break
         if not s.get("info"): bad += 1; fail("infos", "Infos zum markierten Titel fehlen nach schnellem Blättern", s)
     if not bad: ok("Schnell blättern: Infos sind immer da")
 

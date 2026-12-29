@@ -176,8 +176,9 @@ fun WatchScreen(app: AppState, mem: HomeMemory) {
         .groupBy { it.first }.map { (k, l) -> Triple(k, l.minBy { it.second.length }.second, l.size) }
         .sortedWith(compareByDescending<Triple<String, String, Int>> { it.third }.thenBy { it.second })
     val noneN = wl0.count { mem.avail[it.k]?.isEmpty() == true }
-    if (mem.prov != null && mem.prov != "-" && pCounts.none { it.first == mem.prov }) mem.prov = null
-    val pOk = { t: Title -> when (val p = mem.prov) { null -> true; "-" -> mem.avail[t.k]?.isEmpty() == true; else -> mem.avail[t.k].orEmpty().any { pKey(it) == p } } }
+    if (mem.prov != null && mem.prov != "-" && mem.prov != "*" && pCounts.none { it.first == mem.prov }) mem.prov = null
+    val mineN = wl0.count { t -> mem.avail[t.k].orEmpty().any { pKey(it) in mineKeys } }
+    val pOk = { t: Title -> when (val p = mem.prov) { null -> true; "*" -> mem.avail[t.k].orEmpty().any { pKey(it) in mineKeys }; "-" -> mem.avail[t.k]?.isEmpty() == true; else -> mem.avail[t.k].orEmpty().any { pKey(it) == p } } }
     val counts = wl0.flatMap { itemGenres(app, it).distinct() }.groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
     if (mem.genre != null && counts.none { it.key == mem.genre }) mem.genre = null
     val wl = (mem.genre?.let { g -> wl0.filter { g in itemGenres(app, it) } } ?: wl0).filter(pOk)
@@ -201,6 +202,7 @@ fun WatchScreen(app: AppState, mem: HomeMemory) {
                 // Dienste: wo liegen wie viele gemerkte Titel? ✓ = abonniert
                 if (pCounts.isNotEmpty() || noneN > 0) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 48.dp)) {
                     item { FChip(selected = mem.prov == null, onClick = { mem.prov = null; mem.focusKey = null }) { Text("Alle Dienste", fontSize = 14.sp) } }
+                    if (mineKeys.isNotEmpty()) item { FChip(selected = mem.prov == "*", onClick = { mem.prov = "*"; mem.focusKey = null }) { Text("Nur meine Dienste  $mineN", fontSize = 14.sp) } }
                     items(pCounts.size) { i ->
                         val (k, name, n) = pCounts[i]
                         FChip(selected = mem.prov == k, onClick = { mem.prov = k; mem.focusKey = null }) { Text((if (k in mineKeys) "✓ " else "") + "$name  $n", fontSize = 14.sp) }

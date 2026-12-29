@@ -206,14 +206,13 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
                 val r = rows[i]
                 val sel = (mem.fSel[r.s.id] ?: 0).coerceIn(0, r.s.items.lastIndex)
                 Column(
-                    Modifier.fillMaxWidth().graphicsLayer { translationY = g.y(i, qState.value) }
-                        // Abdunkeln durch Übermalen statt Durchsichtigkeit: sieht auf dem einfarbigen Grund gleich aus,
-                        // braucht aber keinen Zwischenpuffer in der GPU
-                        .drawWithContent {
-                            drawContent()
-                            val dim = 0.45f * (1f - g.act(i, qState.value))
-                            if (dim > 0.005f) drawRect(FOCUS_BG, alpha = dim)
-                        },
+                    // ModulateAlpha: Durchsichtigkeit direkt beim Zeichnen, ohne Zwischenpuffer in der GPU
+                    Modifier.fillMaxWidth().graphicsLayer {
+                        val q = qState.value
+                        translationY = g.y(i, q)
+                        alpha = 0.55f + 0.45f * g.act(i, q)
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                    },
                 ) {
                     Text(
                         listOfNotNull(r.g.title, r.s.label).joinToString("  ›  ") + (if (i == ri) r.s.hint?.let { "  ·  $it" } ?: "" else ""),
@@ -350,6 +349,9 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean, wideOk: Boo
                         scaleX = sc; scaleY = sc
                         translationX = x(i, p, sc)
                         translationY = 4.dp.toPx() * sc
+                        val o = open(i, p)
+                        alpha = if (i < p) 0.35f + 0.65f * o else 0.8f + 0.2f * o
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                     }
                     .layout { m, _ ->
                         val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(w(i, pState.value).toInt(), H.roundToPx()))
@@ -383,8 +385,6 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean, wideOk: Boo
                 Box(Modifier.fillMaxSize().drawWithContent {
                     val p = pState.value
                     val o = open(i, p)
-                    val dim = (if (i < p) 0.65f else 0.2f) * (1f - o)
-                    if (dim > 0.005f) drawRect(FOCUS_BG, alpha = dim)
                     if (o > 0.01f) drawRoundRect(
                         color = (if (focused) Color.White else C.ink2).copy(alpha = o),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
