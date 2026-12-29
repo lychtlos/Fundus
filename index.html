@@ -1736,6 +1736,8 @@ const VIEWS={
     const L=concertList();
     if(MODE==='live'&&!concertsOn())h+='<p class="note" style="margin:0 0 12px">'+(S.settings.concerts===false?'Konzerte sind ausgeschaltet. ':'Für Konzerte in Deiner Nähe fehlt die PLZ. ')+'<button class="tbtn" data-act="drTab" data-tab="einstellungen" style="text-decoration:underline">Einstellungen</button></p>';
     if(!L.length)return h+(R0.busy?skel(3):'<div class="empty">'+emptyIc('ticket')+'<p>'+(byStatus('musik','like').concat(byStatus('musik','watch')).length?'Gerade keine Konzerte Deiner Künstler im Umkreis.':'Noch keine Künstler auf Deinen Listen.')+'</p></div>')+relNote();
+    /* KI-Funde gelten nach dem ersten Ansehen als gesehen („Neu“ bleibt bis zum nächsten Start stehen) */
+    const fresh=L.filter(e=>!S.seen[e.id]);if(fresh.length){ui.kNew=ui.kNew||new Set();fresh.forEach(e=>{ui.kNew.add(e.id);S.seen[e.id]=1});setTimeout(save,0)}
     let mo='';L.forEach(e=>{const x=String(e.date).slice(0,7);if(x!==mo){if(mo)h+='</div>';mo=x;h+='<div class="subh">'+new Date(x+'-15').toLocaleDateString('de-DE',{month:'long',year:'numeric'})+'</div><div class="rel">'}h+=evRow(e)});
     return h+'</div>'+relNote();
   },
@@ -1878,7 +1880,7 @@ function aiConcertEv(L){
   const mus=byStatus('musik','like').concat(byStatus('musik','watch'));
   return S.ai.concerts.filter(c=>c.date&&dayDiff(c.date)>=0&&!have.has(normName(c.artist)+'|'+c.date)).map(c=>{
     const src=mus.find(i=>normName(i.title)===normName(c.artist))||reg({k:'musik:ki:'+normName(c.artist),m:'musik',id:'ki',title:c.artist});
-    return {id:'konzert:ki:'+c.id,kind:'konzert',m:'musik',date:c.date,up:true,label:'Konzert',text:[c.venue,c.city].filter(Boolean).join(', ')+(c.note?' · '+c.note:''),link:c.url,src,isNew:!S.seen['konzert:ki:'+c.id]};
+    return {id:'konzert:ki:'+c.id,kind:'konzert',m:'musik',date:c.date,up:true,label:'Konzert',text:[c.venue,c.city].filter(Boolean).join(', ')+(c.note?' · '+c.note:''),link:c.url,src,isNew:!S.seen['konzert:ki:'+c.id]||!!(ui.kNew&&ui.kNew.has('konzert:ki:'+c.id))};
   });
 }
 /* Release-Radar: neue Alben/Bücher von Künstlern, die noch nicht in den Listen sind */

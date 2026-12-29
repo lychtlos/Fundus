@@ -127,7 +127,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
     // Details + Verfügbarkeit des markierten Titels (kurz warten: schnelles Durchblättern lädt nicht alles)
     var det by remember { mutableStateOf<Details?>(null) }
     var av by remember { mutableStateOf<Availability?>(null) }
-    androidx.compose.runtime.SideEffect { app.infoOk = det != null && av != null }
+    if (de.lychtlos.fundustv.BuildConfig.TEST) LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { det != null && av != null }.collect { app.infoOk = it } }
     LaunchedEffect(t?.k) {
         det = null; av = null
         if (t == null) return@LaunchedEffect
