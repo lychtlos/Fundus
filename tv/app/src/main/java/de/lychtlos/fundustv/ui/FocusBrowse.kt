@@ -121,12 +121,13 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
     }
     // Fokus auf die Steuerfläche, sobald die Seite steht (nur wenn er nicht schon im Filter/Menü ist)
     LaunchedEffect(Unit) { delay(150); if (may() && !app.railFocused) runCatching { (startAt ?: ctrl).requestFocus() } }
-    androidx.compose.runtime.SideEffect { app.marked = t?.let { "${cur.s.id}|$ri|$idx|${it.title}" } ?: ""; app.infoOk = det != null && av != null }
+    androidx.compose.runtime.SideEffect { app.marked = t?.let { "${cur.s.id}|$ri|$idx|${it.title}" } ?: "" }
     LaunchedEffect(cur?.s?.id, idx, cur?.s?.items?.size) { if (cur != null && onNearEnd != null && idx >= cur.s.items.size - 6) onNearEnd(cur.s) }
 
     // Details + Verfügbarkeit des markierten Titels (kurz warten: schnelles Durchblättern lädt nicht alles)
     var det by remember { mutableStateOf<Details?>(null) }
     var av by remember { mutableStateOf<Availability?>(null) }
+    androidx.compose.runtime.SideEffect { app.infoOk = det != null && av != null }
     LaunchedEffect(t?.k) {
         det = null; av = null
         if (t == null) return@LaunchedEffect
