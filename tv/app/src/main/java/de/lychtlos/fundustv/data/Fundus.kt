@@ -2,6 +2,7 @@ package de.lychtlos.fundustv.data
 
 import android.net.Uri
 import org.json.JSONArray
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /**
@@ -39,15 +40,38 @@ object Fundus {
         return t.isNotEmpty() && t != updateTime
     }
 
-    suspend fun load(): FundusData {
+    /** Konto vom letzten Mal, damit Merkliste und Bewertungen beim Start (auch ohne Netz) sofort da sind */
+    @Volatile var dir: java.io.File? = null
+    private fun cacheFile(uid: String) = dir?.let { java.io.File(it, "konto-$uid.json") }
+    fun clearCache() { dir?.listFiles { f -> f.name.startsWith("konto-") }?.forEach { it.delete() } }
+    suspend fun loadCached(): FundusData? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (Demo.on) return@withContext null
+        val u = Auth.user ?: return@withContext null
+        runCatching { cacheFile(u.uid)?.takeIf { it.exists() }?.let { read(JSONObject(it.readText())) } }.getOrNull()
+    }
+
+    /** Lesen und Schreiben nacheinander: sonst überholt ein laufendes Laden die eigene Änderung */
+    private val lock = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun load(): FundusData = lock.withLock { loadLocked() }
+
+    private suspend fun loadLocked(): FundusData {
         if (Demo.on) { if (data.items.isEmpty()) data = Demo.load(); return data }
         val u = Auth.user ?: return FundusData().also { data = it }
-        val doc = try {
-            Http.get(docUrl(u.uid), mapOf("Authorization" to "Bearer ${Auth.token()}"))
+        val text = try {
+            Http.getText(docUrl(u.uid), mapOf("Authorization" to "Bearer ${Auth.token()}"))
         } catch (e: HttpError) {
             if (e.code == 404) return FundusData().also { data = it }
             throw Exception("Fundus-Daten: " + Auth.firebaseMsg(e))
         }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { cacheFile(u.uid)?.writeText(text) }
+            read(JSONObject(text))
+        }
+    }
+
+    /** Dokument in FundusData wandeln (im Hintergrund, nicht auf dem Hauptthread) */
+    private fun read(doc: JSONObject): FundusData {
         updateTime = doc.optString("updateTime").ifEmpty { null }
         @Suppress("UNCHECKED_CAST")
         val f = decodeFields(doc.optJSONObject("fields"))
@@ -85,8 +109,32 @@ object Fundus {
         return data
     }
 
+    /**
+     * Änderung sofort lokal übernehmen (onLocal: Oberfläche zeigt sie ohne Warten), dann speichern.
+     * Schlägt das Speichern fehl, gilt wieder der alte Stand.
+     */
+    private suspend fun commit(k: String, item: Map<String, Any?>?, onLocal: () -> Unit, save: suspend () -> Unit) {
+        val prev = data.items[k]
+        fun put(v: Map<String, Any?>?) {
+            val m = data.items.toMutableMap()
+            if (v == null) m.remove(k) else m[k] = v
+            data = data.copy(items = m, tips = if (v?.get("status") != null) data.tips.filter { it.k != k } else data.tips)
+        }
+        put(item); onLocal()
+        try {
+            lock.withLock { save() }
+            // inzwischen mit älterem Stand neu geladen? eigene Änderung behalten
+            fun ts(o: Map<String, Any?>?) = (o?.get("ts") as? Number)?.toLong() ?: 0L
+            val cur = data.items[k]
+            if (cur !== item && ts(cur) <= maxOf(ts(item), ts(prev))) put(item)
+        } catch (e: Exception) {
+            if (data.items[k] === item || (item == null && k !in data.items)) put(prev)
+            throw e
+        }
+    }
+
     /** Status setzen wie setStatus() in Fundus: "watch", "like", "love", "dislike", "hide" oder null (entfernen). */
-    suspend fun setStatus(t: Title, status: String?) {
+    suspend fun setStatus(t: Title, status: String?, onLocal: () -> Unit = {}) {
         val u = Auth.user ?: throw Exception("Nicht angemeldet")
         val now = System.currentTimeMillis()
         val prev = data.items[t.k]
@@ -115,11 +163,7 @@ object Fundus {
         val delF = JSONObject()
         if (remove) delF.put(t.k, encode(now))
         fields.put("del", JSONObject().put("mapValue", JSONObject().put("fields", delF)))
-        patch(u.uid, fields, listOf("writer", "updatedAt", "items.${q(t.k)}", "del.${q(t.k)}"))
-        // lokal nachziehen
-        val items = data.items.toMutableMap()
-        if (remove) items.remove(t.k) else items[t.k] = item
-        data = data.copy(items = items, tips = data.tips.filter { it.k != t.k })
+        commit(t.k, if (remove) null else item, onLocal) { patch(u.uid, fields, listOf("writer", "updatedAt", "items.${q(t.k)}", "del.${q(t.k)}")) }
     }
 
     /** Grund zu „Gefällt nicht“/„Kein Interesse“ (Feld nr, wie in der Web-App); Claude berücksichtigt ihn bei den nächsten Tipps */
@@ -130,12 +174,11 @@ object Fundus {
         val item = LinkedHashMap(prev); item["nr"] = reason; item["ts"] = now
         val fields = JSONObject().put("writer", encode(WRITER)).put("updatedAt", encode(now))
             .put("items", JSONObject().put("mapValue", JSONObject().put("fields", JSONObject().put(k, encode(item)))))
-        patch(u.uid, fields, listOf("writer", "updatedAt", "items.${q(k)}"))
-        data = data.copy(items = data.items + (k to item))
+        commit(k, item, {}) { patch(u.uid, fields, listOf("writer", "updatedAt", "items.${q(k)}")) }
     }
 
     /** Verfolgen (Flag fol) unabhängig vom Status, wie setFol() in Fundus. */
-    suspend fun setFol(t: Title, on: Boolean) {
+    suspend fun setFol(t: Title, on: Boolean, onLocal: () -> Unit = {}) {
         val u = Auth.user ?: throw Exception("Nicht angemeldet")
         val now = System.currentTimeMillis()
         val prev = data.items[t.k]
@@ -154,14 +197,11 @@ object Fundus {
         fields.put("items", JSONObject().put("mapValue", JSONObject().put("fields", itemsF)))
         val delF = JSONObject(); if (remove) delF.put(t.k, encode(now))
         fields.put("del", JSONObject().put("mapValue", JSONObject().put("fields", delF)))
-        patch(u.uid, fields, listOf("writer", "updatedAt", "items.${q(t.k)}", "del.${q(t.k)}"))
-        val items = data.items.toMutableMap()
-        if (remove) items.remove(t.k) else items[t.k] = item
-        data = data.copy(items = items)
+        commit(t.k, if (remove) null else item, onLocal) { patch(u.uid, fields, listOf("writer", "updatedAt", "items.${q(t.k)}", "del.${q(t.k)}")) }
     }
 
     /** Favorit (Flag fav) unabhängig von Status und Verfolgen */
-    suspend fun setFav(t: Title, on: Boolean) {
+    suspend fun setFav(t: Title, on: Boolean, onLocal: () -> Unit = {}) {
         val u = Auth.user ?: throw Exception("Nicht angemeldet")
         val now = System.currentTimeMillis()
         val prev = data.items[t.k]
@@ -181,10 +221,7 @@ object Fundus {
         fields.put("items", JSONObject().put("mapValue", JSONObject().put("fields", itemsF)))
         val delF = JSONObject(); if (remove) delF.put(t.k, encode(now))
         fields.put("del", JSONObject().put("mapValue", JSONObject().put("fields", delF)))
-        patch(u.uid, fields, listOf("writer", "updatedAt", "items.${q(t.k)}", "del.${q(t.k)}"))
-        val items = data.items.toMutableMap()
-        if (remove) items.remove(t.k) else items[t.k] = item
-        data = data.copy(items = items)
+        commit(t.k, if (remove) null else item, onLocal) { patch(u.uid, fields, listOf("writer", "updatedAt", "items.${q(t.k)}", "del.${q(t.k)}")) }
     }
 
     suspend fun setProviders(ids: List<Int>) {
@@ -195,7 +232,7 @@ object Fundus {
             .put("updatedAt", encode(now))
             .put("metaTs", encode(now))
             .put("settings", JSONObject().put("mapValue", JSONObject().put("fields", JSONObject().put("providers", encode(ids)))))
-        patch(u.uid, fields, listOf("writer", "updatedAt", "metaTs", "settings.providers"))
+        lock.withLock { patch(u.uid, fields, listOf("writer", "updatedAt", "metaTs", "settings.providers")) }
         data = data.copy(providers = ids)
     }
 

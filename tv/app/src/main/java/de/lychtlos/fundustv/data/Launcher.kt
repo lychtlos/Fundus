@@ -23,7 +23,9 @@ object Launcher {
 
     data class App(val pkg: String, val label: String)
 
-    private var appsCache: List<App>? = null
+    @Volatile private var appsCache: List<App>? = null
+    /** nach Rückkehr in Fundus: neu installierte Apps erkennen */
+    fun forgetApps() { appsCache = null }
 
     fun tvApps(ctx: Context): List<App> = appsCache ?: run {
         val pm = ctx.packageManager

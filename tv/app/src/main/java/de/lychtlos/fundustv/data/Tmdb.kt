@@ -2,7 +2,6 @@ package de.lychtlos.fundustv.data
 
 import android.net.Uri
 import org.json.JSONObject
-import java.util.concurrent.ConcurrentHashMap
 
 /** TMDB (This product uses the TMDB API but is not endorsed or certified by TMDB). */
 object Tmdb {
@@ -13,7 +12,20 @@ object Tmdb {
     private val key get() = userKey.trim().ifEmpty { DEFAULT_KEY }
 
     /* Antworten bleiben im RAM (6 h) und auf dem Gerät (Ordner dir), damit Start und Wechsel schnell gehen. */
-    private val cache = ConcurrentHashMap<String, Pair<Long, JSONObject>>()
+    private class Hit(val at: Long, val json: JSONObject, val len: Int)
+    /** RAM-Speicher mit Obergrenze (rund 8 Mio. Zeichen JSON), am längsten Unbenutztes fliegt zuerst */
+    private object Ram {
+        private const val MAX = 8_000_000L
+        private val map = LinkedHashMap<String, Hit>(64, 0.75f, true)
+        private var sum = 0L
+        @Synchronized fun get(k: String): Hit? = map[k]
+        @Synchronized fun put(k: String, h: Hit) {
+            map.put(k, h)?.let { sum -= it.len }
+            sum += h.len
+            val it = map.entries.iterator()
+            while (sum > MAX && it.hasNext()) { val e = it.next(); if (e.key == k) break; sum -= e.value.len; it.remove() }
+        }
+    }
     private const val TTL = 6 * 3600 * 1000L
     @Volatile var dir: java.io.File? = null
 
@@ -21,13 +33,21 @@ object Tmdb {
         val h = java.security.MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { b -> "%02x".format(b) }
         java.io.File(it, h)
     }
-    private suspend fun diskGet(url: String, maxAge: Long): JSONObject? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    /** gespeicherte Antwort mit ihrem echten Alter (sonst gälte sie nach jedem Start wieder als frisch) */
+    private suspend fun diskGet(url: String, maxAge: Long): Hit? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val f = file(url) ?: return@withContext null
-        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > maxAge) null
-        else runCatching { JSONObject(f.readText()) }.getOrNull()
+        val at = f.lastModified()
+        if (at == 0L || System.currentTimeMillis() - at > maxAge) null
+        else runCatching { f.readText().let { Hit(at, JSONObject(it), it.length) } }.getOrNull()
     }
-    private suspend fun diskPut(url: String, j: JSONObject) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        file(url)?.let { f -> runCatching { f.parentFile?.mkdirs(); f.writeText(j.toString()) } }
+    private suspend fun diskPut(url: String, text: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        file(url)?.let { f -> runCatching { f.parentFile?.mkdirs(); f.writeText(text) } }
+    }
+    /** alte Antworten vom Gerät löschen (älter als 30 Tage, höchstens 3000 Dateien) */
+    fun trim() {
+        val old = System.currentTimeMillis() - 30L * 24 * 3600_000L
+        val l = dir?.listFiles().orEmpty().map { it to it.lastModified() }.sortedByDescending { it.second }
+        l.forEachIndexed { i, (f, at) -> if (i >= 3000 || at < old) f.delete() }
     }
 
     private suspend fun call(path: String, params: Map<String, String?> = emptyMap(), ttl: Long = TTL): JSONObject {
@@ -37,14 +57,15 @@ object Tmdb {
         val headers = mutableMapOf<String, String>()
         if (key.length > 40) headers["Authorization"] = "Bearer $key" else b.appendQueryParameter("api_key", key)
         val url = b.build().toString()
-        cache[url]?.let { (t, j) -> if (System.currentTimeMillis() - t < ttl) return j }
-        diskGet(url, ttl)?.let { cache[url] = System.currentTimeMillis() to it; return it }
-        val j = try { Http.get(url, headers) } catch (e: Exception) {
+        Ram.get(url)?.let { if (System.currentTimeMillis() - it.at < ttl) return it.json }
+        diskGet(url, ttl)?.let { Ram.put(url, it); return it.json }
+        val text = try { Http.getText(url, headers) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
             // offline oder Fehler: lieber alte Daten als nichts
-            diskGet(url, Long.MAX_VALUE) ?: throw e
+            return diskGet(url, Long.MAX_VALUE)?.json ?: throw e
         }
-        cache[url] = System.currentTimeMillis() to j
-        diskPut(url, j)
+        val j = Http.parse(text)
+        Ram.put(url, Hit(System.currentTimeMillis(), j, text.length))
+        diskPut(url, text)
         return j
     }
 
@@ -58,7 +79,7 @@ object Tmdb {
             title = (if (m == "film") r.str("title") else r.str("name")) ?: return null,
             year = date.take(4),
             poster = img(r.str("poster_path"), "w342"),
-            backdrop = img(r.str("backdrop_path"), "w1280"),
+            backdrop = img(r.str("backdrop_path"), "w780"),
             rating = r.optDouble("vote_average").takeIf { !it.isNaN() && it > 0 },
             gids = r.optJSONArray("genre_ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } }
                 ?: r.optJSONArray("genres")?.objects()?.map { it.optInt("id") } ?: emptyList(),
@@ -94,7 +115,7 @@ object Tmdb {
     }
 
     /** offizieller Titel-Schriftzug (Logo): deutsch bevorzugt, sonst englisch, sonst sprachneutral; null = keins */
-    private val logoCache = HashMap<String, String?>()
+    private val logoCache = java.util.Collections.synchronizedMap(HashMap<String, String?>())
     suspend fun logo(t: Title): String? {
         logoCache[t.k]?.let { return it }
         if (logoCache.containsKey(t.k)) return null

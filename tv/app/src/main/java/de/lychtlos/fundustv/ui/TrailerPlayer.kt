@@ -78,7 +78,7 @@ fun TrailerPlayer(app: AppState) {
     LaunchedEffect(state) { if (state == "play") { delay(3500); hint = false } else hint = true }
     // lädt nach 12 s immer noch nichts: YouTube-App als Ersatz
     LaunchedEffect(tr.key) { delay(12000); if (state == "load") { close(); openTrailerApp(ctx, tr.key)?.let { app.say(it) } } }
-    DisposableEffect(tr.key) { onDispose { web?.destroy() } }
+    DisposableEffect(tr.key) { onDispose { web?.let { it.loadUrl("about:blank"); it.destroy() }; web = null } }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)

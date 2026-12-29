@@ -99,7 +99,6 @@ private fun DetailBody(app: AppState, start: Title) {
     var similar by remember(start.k) { mutableStateOf<List<Title>>(emptyList()) }
     var err by remember(start.k) { mutableStateOf<String?>(null) }
     val firstBtn = remember(start.k) { FocusRequester() }
-    var tint by remember(start.k) { mutableStateOf<Color?>(null) }
     var full by remember(start.k) { mutableStateOf(false) }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val toTop: (androidx.compose.ui.focus.FocusState) -> Unit = { f -> if (f.hasFocus && list.firstVisibleItemIndex + list.firstVisibleItemScrollOffset > 0) scope.launch { list.animateScrollToItem(0) } }
@@ -108,8 +107,6 @@ private fun DetailBody(app: AppState, start: Title) {
         launch { d = runCatching { Tmdb.details(start) }.onFailure { err = it.message }.getOrNull() }
         launch { av = runCatching { Tmdb.availability(start) }.getOrDefault(Availability()) }
         launch { similar = runCatching { Tmdb.recommendations(start) }.getOrDefault(emptyList()) }
-        // Hintergrundfarbe aus dem Cover, wie in der Web-App
-        launch { tint = start.poster?.let { coverColor(ctx, it) } }
     }
 
     val t = d?.title ?: start
@@ -117,35 +114,31 @@ private fun DetailBody(app: AppState, start: Title) {
     // Abo-Dienste zuerst die eigenen, dann übrige Abo-/Gratis-Angebote
     val watchable: List<Provider> = av?.let { a ->
         (a.flat.filter { it.id in mine } + a.free.filter { it.id in mine } + a.flat.filter { it.id !in mine } + a.free.filter { it.id !in mine })
-            .distinctBy { it.id }
+            // „Netflix“ und „Netflix Standard with Ads“ sind dieselbe App: nur einmal zeigen, die eigene Variante zuerst
+            .distinctBy { p -> de.lychtlos.fundustv.data.providerKeyOf(p.name) + (if (p.name.contains("channel", true)) "#ch" else "") }
     } ?: emptyList()
+    // Hat man schon weitergedrückt, bevor die Dienste geladen sind, bleibt der Fokus, wo er ist
+    var moved by remember(start.k) { mutableStateOf(false) }
+    val tivi = remember { Launcher.tivimateInstalled(ctx) }
 
     // erster Knopf, sobald er da ist (Listen bauen Einträge erst beim Messen: kurz wiederholen)
     LaunchedEffect(av) {
         if (av != null) repeat(8) {
+            if (moved) return@LaunchedEffect
             if (runCatching { firstBtn.requestFocus() }.isSuccess) return@LaunchedEffect
             kotlinx.coroutines.delay(60)
         }
     }
 
-    val glow by animateColorAsState(tint ?: C.bg, tween(600), label = "tint")
-    Box(Modifier.fillMaxSize().background(if (fm) FOCUS_BG else C.bg).let { if (fm) it else it.background(Brush.verticalGradient(listOf(lerp(C.bg, glow, 0.38f), C.bg))) }) {
-        val backdrop = t.backdrop
-        if (fm && backdrop != null) {
-            // Fokus-Layout: Bild abgedunkelt und unscharf im Hintergrund
-            AsyncImage(
-                model = backdrop, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(28.dp).graphicsLayer { alpha = 0.32f },
-            )
+    Box(
+        Modifier.fillMaxSize().background(FOCUS_BG)
+            .onPreviewKeyEvent { e -> if (e.key == androidx.compose.ui.input.key.Key.DirectionDown || e.key == androidx.compose.ui.input.key.Key.DirectionRight) moved = true; false },
+    ) {
+        // Szenenbild abgedunkelt und unscharf im Hintergrund: einmal klein berechnet statt in jedem Bild neu weichgezeichnet
+        t.backdrop?.let { url ->
+            val req = remember(url) { coil.request.ImageRequest.Builder(ctx).data(url).size(160, 90).allowHardware(false).transformations(SoftBlur).build() }
+            AsyncImage(req, null, contentScale = ContentScale.Crop, alpha = 0.32f, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(FOCUS_BG.copy(alpha = 0.3f), FOCUS_BG.copy(alpha = 0.85f)))))
-        } else if (backdrop != null) {
-            AsyncImage(
-                model = backdrop, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth(0.75f).fillMaxSize().align(Alignment.TopEnd),
-            )
-            val base = lerp(C.bg, glow, 0.30f)
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(base, base.copy(alpha = 0.85f), Color.Transparent), endX = 1300f)))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, C.bg), startY = 500f)))
         }
 
         // Google TV scrollt fokussierte Elemente standardmäßig weit nach oben (Handlung wäre abgeschnitten) – hier nur so weit wie nötig
@@ -261,7 +254,7 @@ private fun DetailBody(app: AppState, start: Title) {
                             else OutlinedButton(onClick = onClick, modifier = mod) { content() }
                         }
                     }
-                    if (Launcher.tivimateInstalled(ctx)) {
+                    if (tivi) {
                         OutlinedButton(
                             onClick = { app.markPlayed(t); Launcher.tivimate(ctx, t)?.let { app.say(it) } },
                             modifier = Modifier.padding(top = 10.dp).let { if (av != null && watchable.isEmpty()) it.focusRequester(firstBtn) else it },
@@ -288,7 +281,7 @@ private fun DetailBody(app: AppState, start: Title) {
                     ActionButton(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, if (fav) "Favorit" else "Favorit", fav) { app.toggleFav(t) }
                     ActionButton(
                         if (watch) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, if (watch) "Gemerkt" else "Merken", watch,
-                        if (av != null && watchable.isEmpty() && !Launcher.tivimateInstalled(ctx)) Modifier.focusRequester(firstBtn) else Modifier,
+                        if (av != null && watchable.isEmpty() && !tivi) Modifier.focusRequester(firstBtn) else Modifier,
                     ) {
                         app.setStatus(t, if (watch) null else "watch")
                     }
@@ -353,17 +346,6 @@ private fun DetailBody(app: AppState, start: Title) {
 }
 
 
-/** Trailer in der YouTube-App des Fernsehers öffnen. */
-private fun openTrailer(ctx: android.content.Context, key: String): String? {
-    val u = android.net.Uri.parse("https://www.youtube.com/watch?v=$key")
-    for (pkg in listOf("com.google.android.youtube.tv", "com.google.android.youtube", null)) {
-        val i = android.content.Intent(android.content.Intent.ACTION_VIEW, u).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (pkg != null) i.setPackage(pkg)
-        if (runCatching { ctx.startActivity(i) }.isSuccess) return null
-    }
-    return "YouTube ist nicht installiert"
-}
-
 @Composable
 private fun PersonCard(p: de.lychtlos.fundustv.data.Person, onClick: () -> Unit) {
     androidx.tv.material3.Surface(
@@ -393,20 +375,24 @@ private fun statusLabel(s: String?) = when (s) {
     else -> null
 }
 
-/** Mittlere, kräftige Farbe des Covers (für den Hintergrund der Detailseite). */
-private suspend fun coverColor(ctx: android.content.Context, url: String): Color? = runCatching {
-    val req = coil.request.ImageRequest.Builder(ctx).data(url).size(36, 54).allowHardware(false).build()
-    val bmp = (coil.Coil.imageLoader(ctx).execute(req).drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return null
-    var r = 0L; var g = 0L; var b = 0L; var n = 0L
-    for (x in 0 until bmp.width) for (y in 0 until bmp.height) {
-        val p = bmp.getPixel(x, y)
-        val pr = (p shr 16) and 255; val pg = (p shr 8) and 255; val pb = p and 255
-        val mx = maxOf(pr, pg, pb); val mn = minOf(pr, pg, pb)
-        val w = 1 + (mx - mn) / 16        // farbige Pixel zählen mehr als graue
-        r += pr * w; g += pg * w; b += pb * w; n += w
+/** Weichzeichner für ein kleines Bild (dreimal Mittelwert über 7 Pixel, waagerecht und senkrecht) */
+private object SoftBlur : coil.transform.Transformation {
+    override val cacheKey = "softblur-1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val w = input.width; val h = input.height
+        val a = IntArray(w * h); val b = IntArray(w * h)
+        input.getPixels(a, 0, w, 0, 0, w, h)
+        fun pass(src: IntArray, dst: IntArray, n: Int, m: Int, sn: Int, sm: Int) {
+            for (j in 0 until m) for (i in 0 until n) {
+                var r = 0; var g = 0; var bl = 0
+                for (d in -3..3) { val p = src[(i + d).coerceIn(0, n - 1) * sn + j * sm]; r += (p shr 16) and 255; g += (p shr 8) and 255; bl += p and 255 }
+                dst[i * sn + j * sm] = (255 shl 24) or ((r / 7) shl 16) or ((g / 7) shl 8) or (bl / 7)
+            }
+        }
+        repeat(3) { pass(a, b, w, h, 1, w); pass(b, a, h, w, w, 1) }
+        return android.graphics.Bitmap.createBitmap(a, w, h, android.graphics.Bitmap.Config.ARGB_8888)
     }
-    if (n == 0L) null else Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
-}.getOrNull()
+}
 
 @Composable
 private fun ActionButton(icon: ImageVector, label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {

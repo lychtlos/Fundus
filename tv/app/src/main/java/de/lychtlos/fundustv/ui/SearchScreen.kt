@@ -162,7 +162,7 @@ fun SearchScreen(app: AppState, mem: SearchMemory) {
         if (results.isNotEmpty() && key == mem.lastKey) return@LaunchedEffect
         delay(if (q.isNotEmpty()) 450 else 150)
         busy = true
-        val r = try { load(1) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        val r = try { load(1).also { busy = false } } catch (e: kotlinx.coroutines.CancellationException) { busy = false; throw e } catch (e: Exception) { emptyList() }
         results = r.distinctBy { it.k }; mem.results = results; mem.page = 1; more = r.size >= 10
         mem.lastKey = key
         busy = false

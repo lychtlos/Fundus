@@ -33,13 +33,21 @@ android {
 
     buildTypes {
         release {
+            buildConfigField("boolean", "TEST", "false")
             // R8: kleinerer, schnellerer Code (Compose profitiert deutlich)
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("fundus")
         }
         debug {
+            buildConfigField("boolean", "TEST", "true")
             signingConfig = signingConfigs.getByName("fundus")
+        }
+        // für den Bedientest: gebaut wie die echte Version (R8), nur mit Beispielkonto und Fokus-Protokoll
+        create("bench") {
+            initWith(getByName("release"))
+            buildConfigField("boolean", "TEST", "true")
+            matchingFallbacks += "release"
         }
     }
 

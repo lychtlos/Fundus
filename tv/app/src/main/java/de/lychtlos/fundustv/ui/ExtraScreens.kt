@@ -38,6 +38,7 @@ import de.lychtlos.fundustv.data.providerKeyOf
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -56,7 +57,12 @@ fun FavScreen(app: AppState, mem: HomeMemory) {
 
 private suspend fun availabilityOf(list: List<Title>, into: MutableMap<String, Availability?>) = coroutineScope {
     val gate = Semaphore(6)
-    list.filter { it.k !in into }.map { t -> async { gate.withPermit { into[t.k] = runCatching { Tmdb.availability(t) }.getOrNull() } } }.awaitAll()
+    val got = java.util.Collections.synchronizedMap(HashMap<String, Availability?>())
+    // gesammelt übernehmen: sonst rechnet die Seite nach jedem Titel alles neu
+    val pump = launch { while (true) { kotlinx.coroutines.delay(400); synchronized(got) { into.putAll(got) } } }
+    list.filter { it.k !in into }.map { t -> async { gate.withPermit { got[t.k] = runCatching { Tmdb.availability(t) }.getOrNull() } } }.awaitAll()
+    pump.cancel()
+    into.putAll(got)
 }
 
 private fun mineKeys(app: AppState) = app.providers.mapNotNull { id -> app.allProviders.firstOrNull { it.id == id } }.map { providerKeyOf(it.name) }.toSet()
@@ -146,7 +152,6 @@ fun TonightScreen(app: AppState) {
             (genres.isEmpty() || itemGenres(app, t).any { it in genres }) &&
             av[t.k]?.let { a -> (a.flat + a.free).any { it.id in mineIds || providerKeyOf(it.name) in mine } } == true
     }.sortedByDescending { weight(app, it) }
-    mem.fRow = mem.fRow.coerceAtMost(1)
     val groups = if (fits.isEmpty()) emptyList() else listOf(Group(null, null, listOfNotNull(
         Shelf("tn-top", "Deine 3 für heute Abend", fits.take(3), null, "bei Deinen Diensten, Claudes Reihenfolge"),
         fits.drop(3).takeIf { it.isNotEmpty() }?.let { Shelf("tn-more", "Passt auch", it.take(30)) },

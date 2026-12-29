@@ -17,6 +17,7 @@ object Http {
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 16 })
         .build()
 
     /* Der Firebase-Schlüssel der Web-App ist evtl. auf die Website beschränkt.
@@ -30,39 +31,51 @@ object Http {
         return this
     }
 
-    private suspend fun exec(req: Request): String = withContext(Dispatchers.IO) {
-        client.newCall(req).execute().use { r ->
-            val body = r.body?.string() ?: ""
-            if (!r.isSuccessful) throw HttpError(r.code, body)
-            body
-        }
+    /** Abfrage; wird der Aufrufer abgebrochen (weitergeblättert), bricht auch die Übertragung ab */
+    private suspend fun exec(req: Request): String = kotlinx.coroutines.suspendCancellableCoroutine { c ->
+        val call = client.newCall(req)
+        c.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { c.resumeWith(Result.failure(e)) }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                c.resumeWith(runCatching {
+                    response.use { r ->
+                        val body = r.body?.string() ?: ""
+                        if (!r.isSuccessful) throw HttpError(r.code, body)
+                        body
+                    }
+                })
+            }
+        })
     }
 
-    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): JSONObject {
+    suspend fun getText(url: String, headers: Map<String, String> = emptyMap()): String {
         val b = Request.Builder().url(url).common(url)
         headers.forEach { (k, v) -> b.header(k, v) }
-        return parse(exec(b.build()))
+        return exec(b.build())
     }
 
+    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): JSONObject = parse(getText(url, headers))
+
     /** JSON im Hintergrund zerlegen, nicht auf dem Hauptthread (sonst ruckelt die Oberfläche) */
-    private suspend fun parse(body: String): JSONObject = withContext(Dispatchers.Default) { JSONObject(body) }
+    suspend fun parse(body: String): JSONObject = withContext(Dispatchers.Default) { JSONObject(body) }
 
     suspend fun postForm(url: String, form: Map<String, String>): JSONObject {
         val fb = FormBody.Builder()
         form.forEach { (k, v) -> fb.add(k, v) }
-        return JSONObject(exec(Request.Builder().url(url).common(url).post(fb.build()).build()))
+        return parse(exec(Request.Builder().url(url).common(url).post(fb.build()).build()))
     }
 
     suspend fun postJson(url: String, json: JSONObject, headers: Map<String, String> = emptyMap()): JSONObject {
         val b = Request.Builder().url(url).common(url).post(json.toString().toRequestBody(JSON_TYPE))
         headers.forEach { (k, v) -> b.header(k, v) }
-        return JSONObject(exec(b.build()))
+        return parse(exec(b.build()))
     }
 
     suspend fun patchJson(url: String, json: JSONObject, headers: Map<String, String> = emptyMap()): JSONObject {
         val b = Request.Builder().url(url).common(url).patch(json.toString().toRequestBody(JSON_TYPE))
         headers.forEach { (k, v) -> b.header(k, v) }
-        return JSONObject(exec(b.build()))
+        return parse(exec(b.build()))
     }
 }
 

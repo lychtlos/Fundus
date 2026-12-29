@@ -76,6 +76,7 @@ import de.lychtlos.fundustv.data.providerKeyOf
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /** Ebene der Seite: 1 = Hauptseite, ab 2 Unterseiten */
 val LocalLevel = androidx.compose.runtime.staticCompositionLocalOf { 1 }
@@ -98,9 +99,11 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
                 /** Einstieg der Seite, falls nicht die Reihen (z. B. Suchfeld) */ startAt: FocusRequester? = null,
                 /** Markierung nahe am Reihenende: weitere Titel nachladen */ onNearEnd: ((Shelf) -> Unit)? = null,
                 onOpen: (Title) -> Unit = { app.go(Screen.Detail(it)) }) {
-    val groups = if (kinds) splitKinds(groups0, mem.kind) else groups0
-    val rows = groups.flatMap { g -> g.shelves.filter { it.items.isNotEmpty() }.map { FRow(g, it) } }
-    val ri = mem.fRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
+    // nur neu aufteilen, wenn sich die Reihen ändern, nicht bei jedem Tastendruck
+    val rows = remember(groups0, if (kinds) mem.kind else null) {
+        (if (kinds) splitKinds(groups0, mem.kind) else groups0).flatMap { g -> g.shelves.filter { it.items.isNotEmpty() }.map { FRow(g, it) } }
+    }
+    val ri = mem.rowIn(rows.size) { rows[it].s.id }
     val cur = rows.getOrNull(ri)
     val idx = cur?.let { (mem.fSel[it.s.id] ?: 0).coerceIn(0, it.s.items.lastIndex) } ?: 0
     val t = cur?.s?.items?.getOrNull(idx)
@@ -118,7 +121,7 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
     }
     // Fokus auf die Steuerfläche, sobald die Seite steht (nur wenn er nicht schon im Filter/Menü ist)
     LaunchedEffect(Unit) { delay(150); if (may() && !app.railFocused) runCatching { (startAt ?: ctrl).requestFocus() } }
-    androidx.compose.runtime.SideEffect { app.marked = t?.let { "${cur.s.id}|$ri|$idx|${it.title}" } ?: "" }
+    androidx.compose.runtime.SideEffect { app.marked = t?.let { "${cur.s.id}|$ri|$idx|${it.title}" } ?: ""; app.infoOk = det != null && av != null }
     LaunchedEffect(cur?.s?.id, idx, cur?.s?.items?.size) { if (cur != null && onNearEnd != null && idx >= cur.s.items.size - 6) onNearEnd(cur.s) }
 
     // Details + Verfügbarkeit des markierten Titels (kurz warten: schnelles Durchblättern lädt nicht alles)
@@ -129,10 +132,14 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
         if (t == null) return@LaunchedEffect
         mem.hero = t
         delay(200)
+        // Beim Weiterblättern bricht dieser Block ab. Danach darf er nichts mehr setzen, sonst löscht er
+        // die schon geladenen Infos des nächsten Titels.
         coroutineScope {
             val a = async { runCatching { Tmdb.availability(t) }.getOrNull() }
-            det = runCatching { Tmdb.details(t) }.getOrNull()
-            av = a.await()
+            val d = runCatching { Tmdb.details(t) }.getOrNull()
+            ensureActive(); det = d
+            val v = a.await()
+            ensureActive(); av = v
         }
     }
     val mineKeys = remember(app.providers, app.allProviders) {
@@ -179,8 +186,8 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
                     when (e.key) {
                         Key.DirectionRight -> { if (idx < n - 1) mem.fSel[c.s.id] = idx + 1; true }
                         Key.DirectionLeft -> if (idx > 0) { mem.fSel[c.s.id] = idx - 1; true } else false
-                        Key.DirectionDown -> { if (ri < rows.size - 1) mem.fRow = ri + 1; true }
-                        Key.DirectionUp -> if (ri > 0) { mem.fRow = ri - 1; true } else false
+                        Key.DirectionDown -> { if (ri < rows.size - 1) mem.goRow(ri + 1, rows[ri + 1].s.id); true }
+                        Key.DirectionUp -> if (ri > 0) { mem.goRow(ri - 1, rows[ri - 1].s.id); true } else false
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                             c.s.items.getOrNull(idx)?.let { mem.focusKey = c.s.id + "|" + it.k; onOpen(it) }; true
                         }
@@ -192,17 +199,20 @@ fun FocusBrowse(app: AppState, mem: HomeMemory, groups0: List<Group>, header: (@
             // Steuerfläche bleibt immer bestehen (auch während Laden/leer): sonst ginge der Fokus verloren
             if (rows.isEmpty()) { Message(empty); return@BoxWithConstraints }
             val d = androidx.compose.ui.platform.LocalDensity.current
-            val g = Geo(d)
+            val g = remember(d) { Geo(d) }
             // sichtbar: die Reihe darüber (fährt hinaus) bis drei darunter
             for (i in (ri - 1).coerceAtLeast(0)..(ri + 3).coerceAtMost(rows.lastIndex)) androidx.compose.runtime.key(rows[i].s.id) {
                 val r = rows[i]
                 val sel = (mem.fSel[r.s.id] ?: 0).coerceIn(0, r.s.items.lastIndex)
                 Column(
-                    Modifier.fillMaxWidth().graphicsLayer {
-                        val q = qState.value
-                        translationY = g.y(i, q)
-                        alpha = 0.55f + 0.45f * g.act(i, q)
-                    },
+                    Modifier.fillMaxWidth().graphicsLayer { translationY = g.y(i, qState.value) }
+                        // Abdunkeln durch Übermalen statt Durchsichtigkeit: sieht auf dem einfarbigen Grund gleich aus,
+                        // braucht aber keinen Zwischenpuffer in der GPU
+                        .drawWithContent {
+                            drawContent()
+                            val dim = 0.45f * (1f - g.act(i, qState.value))
+                            if (dim > 0.005f) drawRect(FOCUS_BG, alpha = dim)
+                        },
                 ) {
                     Text(
                         listOfNotNull(r.g.title, r.s.label).joinToString("  ›  ") + (if (i == ri) r.s.hint?.let { "  ·  $it" } ?: "" else ""),
@@ -298,11 +308,12 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean, wideOk: Boo
         sel.toFloat(), tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "p",
     )
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val (widePx0, hPx0) = with(androidx.compose.ui.platform.LocalDensity.current) { WIDE.roundToPx() to H.roundToPx() }
     // Szenenbilder der nächsten Titel vorladen, damit sie beim Weiterblättern sofort da sind
     LaunchedEffect(sel, wideOk) {
         if (!wideOk) return@LaunchedEffect
         val loader = coil.Coil.imageLoader(ctx)
-        for (i in sel - 1..sel + 3) items.getOrNull(i)?.backdrop?.let { loader.enqueue(coil.request.ImageRequest.Builder(ctx).data(it).build()) }
+        for (i in sel - 1..sel + 3) items.getOrNull(i)?.backdrop?.let { loader.enqueue(coil.request.ImageRequest.Builder(ctx).data(it).size(widePx0, hPx0).build()) }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val posterPx = with(density) { POSTER.toPx() }
@@ -338,8 +349,6 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean, wideOk: Boo
                         scaleX = sc; scaleY = sc
                         translationX = x(i, p, sc)
                         translationY = 4.dp.toPx() * sc
-                        val o = open(i, p)
-                        alpha = if (i < p) 0.35f + 0.65f * o else 0.8f + 0.2f * o
                     }
                     .layout { m, _ ->
                         val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(w(i, pState.value).toInt(), H.roundToPx()))
@@ -371,7 +380,10 @@ private fun SlideRow(items: List<Title>, sel: Int, focused: Boolean, wideOk: Boo
                 )
                 // Rahmen der markierten Karte, blendet mit
                 Box(Modifier.fillMaxSize().drawWithContent {
-                    val o = open(i, pState.value)
+                    val p = pState.value
+                    val o = open(i, p)
+                    val dim = (if (i < p) 0.65f else 0.2f) * (1f - o)
+                    if (dim > 0.005f) drawRect(FOCUS_BG, alpha = dim)
                     if (o > 0.01f) drawRoundRect(
                         color = (if (focused) Color.White else C.ink2).copy(alpha = o),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),

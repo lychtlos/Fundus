@@ -228,6 +228,15 @@ def main():
         try: rows_page(n, t)
         except Exception as e: fail(n, f"Testfehler {type(e).__name__}: {e}")
 
+    # schnell blättern in Schüben (Laden beginnt nach 0,2 s und wird abgebrochen): am Ende müssen die Infos da sein
+    link("fundus://tab/tips"); time.sleep(3); bad = 0
+    for i in range(6):
+        for _ in range(3):
+            adb("shell", "input", "keyevent", "KEYCODE_DPAD_DOWN" if i % 2 else "KEYCODE_DPAD_RIGHT"); time.sleep(0.25)
+        time.sleep(3.5); s = state()
+        if not s.get("info"): bad += 1; fail("infos", "Infos zum markierten Titel fehlen nach schnellem Blättern", s)
+    if not bad: ok("Schnell blättern: Infos sind immer da")
+
     # Titel aus der Reihe öffnen, zurück: dieselbe Karte markiert
     link("fundus://tab/watch"); time.sleep(3); key("DPAD_RIGHT"); a = state()
     key("DPAD_CENTER"); time.sleep(2.5); s = state(); check("oeffnen", s, 2, False)

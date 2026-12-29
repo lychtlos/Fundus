@@ -149,7 +149,7 @@ fun Shell(app: AppState, mem: Memories) {
     var covered by remember { mutableStateOf(false) }
     LaunchedEffect(overlay) { if (overlay) { kotlinx.coroutines.delay(420); covered = true } else covered = false }
 
-    Box(Modifier.fillMaxSize().background(C.bg)) {
+    Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(start = if (rail) 84.dp else 0.dp)) {
             // Hauptseite
             Box(

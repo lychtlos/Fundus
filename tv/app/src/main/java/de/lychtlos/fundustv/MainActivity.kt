@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
             return true
         }
         val handled = super.dispatchKeyEvent(event)
-        if (BuildConfig.DEBUG && event.action == android.view.KeyEvent.ACTION_UP && ::app.isInitialized) window.decorView.postDelayed({ logFocus() }, 450)
+        if (BuildConfig.TEST && event.action == android.view.KeyEvent.ACTION_UP && ::app.isInitialized) window.decorView.postDelayed({ logFocus() }, 450)
         if (!handled && event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode in DPAD && ::app.isInitialized && !app.railFocused) {
             app.recoverFocus?.invoke()
             return true
@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
     private var logN = 0
     private fun logFocus() {
         val o = org.json.JSONObject().put("n", ++logN).put("ready", app.ready).put("loading", app.loading).put("tab", app.tab.name).put("screen", app.screen.javaClass.simpleName).put("depth", app.stack.size)
-            .put("rail", app.railFocused).put("base", app.baseHas).put("over", app.overHas).put("ctrl", app.ctrlHas).put("marked", app.marked)
+            .put("rail", app.railFocused).put("base", app.baseHas).put("over", app.overHas).put("ctrl", app.ctrlHas).put("info", app.infoOk).put("marked", app.marked)
             .put("dialog", app.reasonAsk != null || app.rateAsk != null || app.update != null || app.trailer != null)
         android.util.Log.i("FundusTest", o.toString())
     }
@@ -88,8 +88,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Auth.init(applicationContext)
-        if (BuildConfig.DEBUG && intent.getBooleanExtra("demo", false)) de.lychtlos.fundustv.data.Demo.on = true
-        // Bilder weich einblenden
+        if (BuildConfig.TEST && intent.getBooleanExtra("demo", false)) de.lychtlos.fundustv.data.Demo.on = true
+        de.lychtlos.fundustv.data.Fundus.dir = filesDir
         de.lychtlos.fundustv.data.Tmdb.dir = java.io.File(cacheDir, "tmdb")
         // Bilder: großzügiger RAM-Speicher (30 %) und 300 MB auf dem Gerät, weich einblenden
         coil.Coil.setImageLoader(
@@ -105,11 +105,17 @@ class MainActivity : ComponentActivity() {
         // nach Neustart durch das System: letzte Seite wiederherstellen, ohne Startbildschirm
         val restored = app.restoreLast()
 
-        // beim Start: auf neue Version hinweisen
+        // auf neue Version hinweisen: beim Start und, weil Fundus im Speicher bleibt, höchstens alle 12 Stunden erneut
         lifecycleScope.launch {
             delay(6000)
+            launch(kotlinx.coroutines.Dispatchers.IO) { de.lychtlos.fundustv.data.Tmdb.trim() }
+            var last = 0L
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (System.currentTimeMillis() - last < 12 * 3600_000L) return@repeatOnLifecycle
+            last = System.currentTimeMillis()
             val l = de.lychtlos.fundustv.data.Updater.latest()
             if (l != null && l > de.lychtlos.fundustv.data.Updater.current && !de.lychtlos.fundustv.data.Demo.on) app.update = l
+            }
         }
 
         // solange die App sichtbar ist: alle 90 s prüfen, ob sich das Fundus-Konto geändert hat
@@ -126,6 +132,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             androidx.compose.runtime.snapshotFlow { app.fundus }.collectLatest { f ->
                 delay(4000)
+                // Konto noch nicht da (Start ohne Netz): Reihen nicht leeren
+                if (app.user != null && !app.accountReady) return@collectLatest
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     de.lychtlos.fundustv.data.HomeChannels.sync(applicationContext, f.favorites(), f.tips, f.watchlist())
                 }
@@ -144,7 +152,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = app.stack.size > 1) { app.back() }
                 // Zurück auf einer Unterseite des Menüs führt zu „Entdecken“
                 BackHandler(enabled = app.stack.size == 1 && app.tab != de.lychtlos.fundustv.Tab.Discover) { app.open(de.lychtlos.fundustv.Tab.Discover) }
-                Box(Modifier.fillMaxSize().background(C.bg)) {
+                Box(Modifier.fillMaxSize()) { // Grundfarbe kommt vom Fenster (Theme)
                     // Seitenwechsel: neue Seite gleitet leicht herein und blendet ein, die alte bleibt darunter stehen
                     // (kein Durchscheinen des dunklen Hintergrunds). Vorwärts von rechts, zurück von links.
                     de.lychtlos.fundustv.ui.Shell(app, mems)
@@ -196,7 +204,7 @@ class MainActivity : ComponentActivity() {
                     app.toTab(app.tab)
                     app.go(Screen.Detail(t))
                 }
-                "test" -> if (BuildConfig.DEBUG) { if (u.lastPathSegment == "hold") { holdLeft(); return@launch } else app.reasonAsk = app.fundus.watchlist().firstOrNull() }
+                "test" -> if (BuildConfig.TEST) { if (u.lastPathSegment == "hold") { holdLeft(); return@launch } else app.reasonAsk = app.fundus.watchlist().firstOrNull() }
                 "planner" -> { app.toTab(app.tab); app.go(Screen.Planner) }
                 "tonight" -> { app.toTab(app.tab); app.go(Screen.Tonight) }
                 "tab" -> app.toTab(when (u.pathSegments.getOrNull(0) ?: u.lastPathSegment) {
@@ -216,12 +224,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        app.trailer = null // sonst liefe der Ton des Trailers nach „Home“ weiter
         app.saveLast()
     }
 
     override fun onResume() {
         super.onResume()
         KeepAlive.start(this)
+        de.lychtlos.fundustv.data.Launcher.forgetApps()
         de.lychtlos.fundustv.data.Helper.note?.let { app.say(it); de.lychtlos.fundustv.data.Helper.note = null }
         app.checkRate()
         // erster Start oder lange Pause: alles neu laden; sonst nur prüfen, ob sich das Konto geändert hat

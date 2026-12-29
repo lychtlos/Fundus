@@ -1,0 +1,9 @@
+# Fundus-Code beim Installieren vorkompilieren (die Compose-Bibliotheken bringen eigene Profile mit):
+# schnellerer Start, kein Ruckeln bei den ersten Tastendrücken.
+HSPLde/lychtlos/fundustv/MainActivity;->**(**)**
+HSPLde/lychtlos/fundustv/MainActivity$*;->**(**)**
+HSPLde/lychtlos/fundustv/AppState;->**(**)**
+HSPLde/lychtlos/fundustv/AppState$*;->**(**)**
+HSPLde/lychtlos/fundustv/ui/**;->**(**)**
+HSPLde/lychtlos/fundustv/data/**;->**(**)**
+Lde/lychtlos/fundustv/**;

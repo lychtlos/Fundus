@@ -88,8 +88,9 @@ data class FundusData(
     fun status(k: String): String? = items[k]?.get("status") as? String
     /** Favoriten (Flag fav): Titel, zu denen man immer wieder zurückkehrt */
     fun fav(k: String): Boolean = items[k]?.get("fav") == true
-    fun favorites(): List<Title> = items.values.filter { it["fav"] == true }.mapNotNull { itemToTitle(it) }
-        .sortedByDescending { (items[it.k]?.get("favTs") as? Number)?.toLong() ?: 0L }
+    fun favorites(): List<Title> = favs
+    private val favs: List<Title> by lazy { items.values.filter { it["fav"] == true }.mapNotNull { itemToTitle(it) }
+        .sortedByDescending { (items[it.k]?.get("favTs") as? Number)?.toLong() ?: 0L } }
     /** Trefferquote der KI-Tipps: gemerkt/gut bewertet gegen abgelehnt. „Kenne ich schon“ zählt nicht als Fehlschlag. */
     class Hits(val label: String, val good: Int, val bad: Int) { val total get() = good + bad; val pct get() = if (total == 0) 0 else Math.round(100f * good / total) }
     private fun verdict(o: Map<String, Any?>): Boolean? = when {
@@ -109,17 +110,19 @@ data class FundusData(
     fun followed(k: String): Boolean = items[k]?.get("fol") == true || items[k]?.get("status") == "follow"
 
     /** Verfolgte Serien, neueste zuerst. */
-    fun followList(): List<Title> = items.values
+    fun followList(): List<Title> = fols
+    private val fols: List<Title> by lazy { items.values
         .filter { it["m"] == "serie" && (it["fol"] == true || it["status"] == "follow") }
         .sortedByDescending { (it["ts"] as? Number)?.toLong() ?: 0L }
-        .mapNotNull { itemToTitle(it) }
+        .mapNotNull { itemToTitle(it) } }
 
     /** Merkliste (nur Filme und Serien), sortiert wie in Fundus: Claude-Reihenfolge, sonst neueste zuerst. */
-    fun watchlist(): List<Title> = items.values
+    fun watchlist(): List<Title> = watch
+    private val watch: List<Title> by lazy { items.values
         .filter { it["status"] == "watch" && (it["m"] == "film" || it["m"] == "serie") }
         .mapNotNull { itemToTitle(it) }
         .sortedWith(compareBy<Title> { order[it.k]?.first ?: 999 }.thenByDescending { (items[it.k]?.get("ts") as? Number)?.toLong() ?: 0L })
-        .map { t -> order[t.k]?.second?.let { t.copy(why = it) } ?: t }
+        .map { t -> order[t.k]?.second?.let { t.copy(why = it) } ?: t } }
 
     companion object {
         fun itemToTitle(o: Map<String, Any?>): Title? {

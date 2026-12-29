@@ -126,7 +126,8 @@ object Auth {
                 mapOf("grant_type" to "refresh_token", "refresh_token" to refresh),
             )
         } catch (e: HttpError) {
-            if (e.code == 400) logout()
+            if (e.code != 400) throw Exception("Anmeldedienst nicht erreichbar (${e.code})")
+            logout()
             throw Exception("Sitzung abgelaufen, bitte neu anmelden")
         }
         val t = r.getString("id_token")

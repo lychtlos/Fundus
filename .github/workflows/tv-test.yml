@@ -32,7 +32,7 @@ jobs:
         working-directory: tv
         run: |
           set +e
-          gradle --no-daemon assembleDebug 2>&1 | tee build.log
+          gradle --no-daemon assembleBench 2>&1 | tee build.log
           st=${PIPESTATUS[0]}
           grep -E "^e: |error:|FAILURE|What went wrong" build.log | head -30 | sed 's/%/%25/g; s/^/::error title=Build::/'
           exit $st
@@ -51,7 +51,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           script: |
-            adb install -r tv/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r tv/app/build/outputs/apk/bench/app-bench.apk
             python3 tv/test/run.py shots
       - name: Bilder ablegen
         if: always()

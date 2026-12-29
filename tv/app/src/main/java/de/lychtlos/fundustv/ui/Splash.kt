@@ -78,9 +78,11 @@ fun Splash(ready: Boolean, onGone: () -> Unit) {
         pops.forEachIndexed { i, a -> launch { delay(80L * i); a.animateTo(1f, tween(380, easing = FastOutSlowInEasing)) } }
         launch { delay(550); logo.animateTo(1f, tween(600)) }
     }
+    val since = remember { android.os.SystemClock.uptimeMillis() }
     LaunchedEffect(ready) {
         if (!ready) return@LaunchedEffect
-        delay(1400)
+        // 1,4 s ab Beginn der Animation, nicht erst ab dem Ende des Ladens
+        delay((1400 - (android.os.SystemClock.uptimeMillis() - since)).coerceAtLeast(0))
         fade.animateTo(0f, tween(450))
         onGone()
     }
@@ -88,8 +90,8 @@ fun Splash(ready: Boolean, onGone: () -> Unit) {
     LaunchedEffect(Unit) { delay(4000); if (fade.value > 0f) { fade.animateTo(0f, tween(450)); onGone() } }
 
     val inf = rememberInfiniteTransition(label = "splash")
-    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(18000, easing = LinearEasing)), label = "spin")
-    val bar by inf.animateFloat(-0.4f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "bar")
+    val spin = inf.animateFloat(0f, 360f, infiniteRepeatable(tween(18000, easing = LinearEasing)), label = "spin")
+    val bar = inf.animateFloat(-0.4f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "bar")
 
     Box(
         Modifier
@@ -100,12 +102,10 @@ fun Splash(ready: Boolean, onGone: () -> Unit) {
     ) {
         val r = 150f
         RING.forEachIndexed { i, (icon, col) ->
-            val a = Math.toRadians((i * 60.0) + spin - 90.0)
-            val p = pops[i].value
             Box(
                 Modifier
-                    .offset { IntOffset((cos(a) * r * density).roundToInt(), (sin(a) * r * density).roundToInt()) }
-                    .graphicsLayer { scaleX = p; scaleY = p; alpha = p }
+                    .offset { val a = Math.toRadians((i * 60.0) + spin.value - 90.0); IntOffset((cos(a) * r * density).roundToInt(), (sin(a) * r * density).roundToInt()) }
+                    .graphicsLayer { val p = pops[i].value; scaleX = p; scaleY = p; alpha = p }
                     .size(64.dp)
                     .clip(CircleShape)
                     .background(col.copy(alpha = 0.16f)),
@@ -121,7 +121,7 @@ fun Splash(ready: Boolean, onGone: () -> Unit) {
         ) {
             Box(
                 Modifier.width(38.dp).height(4.dp)
-                    .graphicsLayer { translationX = bar * 96f * density }
+                    .graphicsLayer { translationX = bar.value * 96f * density }
                     .clip(RoundedCornerShape(2.dp)).background(C.accent),
             )
         }

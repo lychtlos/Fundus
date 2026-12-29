@@ -83,6 +83,7 @@ class AppState(ctx: Context) {
     /** Steuerfläche der Reihen je Ebene (1 = Hauptseite): fester Rückweg aus dem Menü */
     val rowsAt = HashMap<Int, androidx.compose.ui.focus.FocusRequester>()
     var marked = ""
+    var infoOk = false
     /** Notanker: Fokus zurück auf die sichtbare Seite holen (wenn Pfeiltasten ins Leere gehen) */
     var recoverFocus: (() -> Unit)? = null
     /** nach Navigation über das Menü: Fokus in die neue Seite */
@@ -129,18 +130,21 @@ class AppState(ctx: Context) {
         scope.launch {
             loading = true; error = null
             try {
+                cached.join()
                 user = Auth.user
                 if (user != null) {
-                    fundus = Fundus.load()
+                    fundus = Fundus.load(); accountReady = true
                     Tmdb.userKey = fundus.tmdbKey
                 } else fundus = FundusData()
                 if (allProviders.isEmpty()) allProviders = runCatching { Tmdb.providerList() }.getOrDefault(emptyList())
-                shelves = buildShelves()
+                shelves = kotlinx.coroutines.withContext(Dispatchers.Default) { buildShelves() }
                 saveShelves()
                 releasesAt = 0L
                 if (tab == Tab.News || tab == Tab.Follow) loadReleases()
             } catch (e: Exception) {
                 error = e.message ?: "Laden fehlgeschlagen"
+                user = Auth.user
+                lastFull = 0L // beim nächsten Öffnen erneut versuchen
             } finally {
                 loading = false
                 ready = true
@@ -176,7 +180,7 @@ class AppState(ctx: Context) {
                 if (Fundus.changedRemotely()) {
                     fundus = Fundus.load()
                     Tmdb.userKey = fundus.tmdbKey
-                    shelves = buildShelves()
+                    shelves = kotlinx.coroutines.withContext(Dispatchers.Default) { buildShelves() }
                     saveShelves()
                     releasesAt = 0L
                 }
@@ -281,7 +285,7 @@ class AppState(ctx: Context) {
         if (user == null) { say("Erst mit Fundus verbinden"); return }
         scope.launch {
             try {
-                Fundus.setStatus(t, status)
+                Fundus.setStatus(t, status) {
                 fundus = Fundus.data
                 say(
                     when (status) {
@@ -296,7 +300,9 @@ class AppState(ctx: Context) {
                 if (status != null) dropFromShelves(t.k)
                 releasesAt = 0L
                 if (status == "dislike" || status == "hide") reasonAsk = t
+                }
             } catch (e: Exception) {
+                fundus = Fundus.data
                 say(e.message ?: "Speichern fehlgeschlagen")
             }
         }
@@ -315,17 +321,16 @@ class AppState(ctx: Context) {
         val on = !fundus.fav(t.k)
         scope.launch {
             try {
-                Fundus.setFav(t, on)
-                fundus = Fundus.data
-                say(if (on) "Zu Favoriten hinzugefügt" else "Aus Favoriten entfernt")
-                onDataChanged?.invoke()
+                Fundus.setFav(t, on) {
+                    fundus = Fundus.data
+                    say(if (on) "Zu Favoriten hinzugefügt" else "Aus Favoriten entfernt")
+                }
             } catch (e: Exception) {
+                fundus = Fundus.data
                 say(e.message ?: "Speichern fehlgeschlagen")
             }
         }
     }
-    /** nach Änderungen an Merkliste/Favoriten (z. B. Startbildschirm-Reihen aktualisieren) */
-    var onDataChanged: (() -> Unit)? = null
     /** zuletzt in einer Streaming-App gestarteter Titel (für „Wie war …?“ nach der Rückkehr) */
     var played: Pair<Title, Long>? = null
     var rateAsk by mutableStateOf<Title?>(null)
@@ -346,12 +351,14 @@ class AppState(ctx: Context) {
         val on = !fundus.followed(t.k)
         scope.launch {
             try {
-                Fundus.setFol(t, on)
-                fundus = Fundus.data
-                say(if (on) "Wird verfolgt" else "Nicht mehr verfolgt")
-                if (on) dropFromShelves(t.k)
-                releasesAt = 0L
+                Fundus.setFol(t, on) {
+                    fundus = Fundus.data
+                    say(if (on) "Wird verfolgt" else "Nicht mehr verfolgt")
+                    if (on) dropFromShelves(t.k)
+                    releasesAt = 0L
+                }
             } catch (e: Exception) {
+                fundus = Fundus.data
                 say(e.message ?: "Speichern fehlgeschlagen")
             }
         }
@@ -364,16 +371,20 @@ class AppState(ctx: Context) {
         prefs.edit().putStringSet("hiddenProv", hiddenProviders.map { it.toString() }.toSet()).apply()
     }
 
+    private var provJob: kotlinx.coroutines.Job? = null
     fun toggleProvider(id: Int) {
         val cur = providers.toMutableList()
         if (id in cur) cur.remove(id) else cur.add(id)
-        if (user != null) {
-            scope.launch {
-                try { Fundus.setProviders(cur); fundus = Fundus.data; refresh() } catch (e: Exception) { say(e.message ?: "Fehler") }
-            }
-        } else {
-            prefs.edit().putString("providers", cur.joinToString(",")).apply()
-            provVersion++
+        // Häkchen sofort zeigen; speichern und neu laden erst, wenn kurz nichts mehr umgeschaltet wird.
+        // (Vorher ging beim schnellen Umschalten mehrerer Dienste der vorige Klick verloren.)
+        if (user != null) fundus = fundus.copy(providers = cur)
+        else { prefs.edit().putString("providers", cur.joinToString(",")).apply(); provVersion++ }
+        provJob?.cancel()
+        provJob = scope.launch {
+            kotlinx.coroutines.delay(900)
+            if (user != null) try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { Fundus.setProviders(cur) }
+            } catch (e: Exception) { fundus = Fundus.data; say(e.message ?: "Fehler"); return@launch }
             refresh()
         }
     }
@@ -402,13 +413,13 @@ class AppState(ctx: Context) {
         }
     }
 
-    private fun loadShelves() {
+    private fun loadShelves(): List<Shelf> {
         runCatching {
-            if (!shelfFile.exists()) return
+            if (!shelfFile.exists()) return emptyList()
             val o = org.json.JSONObject(shelfFile.readText())
-            if (o.optString("uid") != (user?.uid ?: "")) return
+            if (o.optString("uid") != (user?.uid ?: "")) return emptyList()
             val a = o.getJSONArray("shelves")
-            shelves = (0 until a.length()).map { i ->
+            return (0 until a.length()).map { i ->
                 val s = a.getJSONObject(i); val it = s.getJSONArray("items")
                 Shelf(
                     s.getString("id"), s.getString("label"),
@@ -425,11 +436,20 @@ class AppState(ctx: Context) {
                     s.optString("m").ifEmpty { null }, s.optString("hint").ifEmpty { null },
                 )
             }
-            if (shelves.isNotEmpty()) ready = true
         }
+        return emptyList()
     }
 
-    init { loadShelves() }
+    /** Kontodaten sind da (vom Gerät oder vom Server) */
+    var accountReady = false
+        private set
+    /** Reihen und Konto vom letzten Mal im Hintergrund einlesen, während die Startanimation läuft */
+    private val cached: kotlinx.coroutines.Job = scope.launch {
+        val c = Fundus.loadCached()
+        if (c != null) { fundus = c; Tmdb.userKey = c.tmdbKey; accountReady = true }
+        val l = kotlinx.coroutines.withContext(Dispatchers.IO) { loadShelves() }
+        if (l.isNotEmpty() && shelves.isEmpty()) { shelves = l; ready = true }
+    }
 
     /** Letzte Seite merken (Google TV kann Fundus im Hintergrund beenden). */
     fun saveLast() {
@@ -462,6 +482,6 @@ class AppState(ctx: Context) {
     }
 
     fun logout() {
-        Auth.logout(); user = null; fundus = FundusData(); releases = null; refresh()
+        Auth.logout(); Fundus.clearCache(); accountReady = false; user = null; fundus = FundusData(); releases = null; refresh()
     }
 }

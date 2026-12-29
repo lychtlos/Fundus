@@ -51,6 +51,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
 import de.lychtlos.fundustv.data.Tmdb
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Zustand einer Seite, der beim Wechsel zur Detailseite erhalten bleibt. */
 class HomeMemory {
@@ -65,7 +66,16 @@ class HomeMemory {
     var prov by mutableStateOf<String?>(null)
     val avail = androidx.compose.runtime.mutableStateMapOf<String, List<de.lychtlos.fundustv.data.Provider>>()
     /** Fokus-Layout: aktive Reihe, markierter Titel je Reihe, Liste der Reihen */
-    var fRow by mutableStateOf(0)
+    private var row by mutableStateOf(0)
+    private var rowId by mutableStateOf<String?>(null)
+    var fRow: Int get() = row; set(v) { row = v; rowId = null }
+    fun goRow(i: Int, id: String) { row = i; rowId = id }
+    /** aktive Reihe: der Reihe folgen, auch wenn nach dem Aktualisieren andere Reihen davor stehen */
+    fun rowIn(n: Int, id: (Int) -> String): Int {
+        val want = rowId
+        if (want != null && !(row < n && id(row) == want)) for (i in 0 until n) if (id(i) == want) return i
+        return row.coerceIn(0, (n - 1).coerceAtLeast(0))
+    }
     val fSel = androidx.compose.runtime.mutableStateMapOf<String, Int>()
     val fCol = LazyListState()
 }
@@ -109,7 +119,7 @@ data class Group(val m: String?, val title: String?, val shelves: List<Shelf>)
 /** Startseite: Bereichswahl wie im Menü der Smartphone-App, Serien und Filme klar getrennt. */
 @Composable
 fun DiscoverScreen(app: AppState, mem: HomeMemory) {
-    val groups = when (mem.kind) {
+    val groups = remember(app.shelves, mem.kind) { when (mem.kind) {
         "alle" -> listOf("serie", "film").map { m ->
             // pro Bereich die wichtigsten Reihen
             val s = app.shelves.filter { it.m == m }
@@ -117,7 +127,7 @@ fun DiscoverScreen(app: AppState, mem: HomeMemory) {
         }
         "doku" -> listOf("serie", "film").map { m -> Group(m, null, app.shelves.filter { it.m == m }) }
         else -> listOf(Group(mem.kind, null, app.shelves.filter { it.m == mem.kind }))
-    }.filter { it.shelves.isNotEmpty() }
+    }.filter { it.shelves.isNotEmpty() } }
 
     Browse(
         app = app, mem = mem, groups = groups,
@@ -136,21 +146,28 @@ fun DiscoverScreen(app: AppState, mem: HomeMemory) {
 @Composable
 fun WatchScreen(app: AppState, mem: HomeMemory) {
     val wl0 = app.fundus.watchlist()
+    var checked by remember { mutableStateOf(false) }
     // Verfügbarkeit (Abo + kostenlos) aller gemerkten Titel im Hintergrund laden, max. 6 gleichzeitig
     androidx.compose.runtime.LaunchedEffect(wl0.map { it.k }) {
         val todo = wl0.filter { it.k !in mem.avail }
-        kotlinx.coroutines.coroutineScope {
+        // gesammelt übernehmen: sonst baute sich die Seite für jeden einzelnen Titel neu auf
+        val got = java.util.concurrent.ConcurrentHashMap<String, List<de.lychtlos.fundustv.data.Provider>>()
+        checked = todo.isEmpty()
+        if (todo.isNotEmpty()) try { kotlinx.coroutines.coroutineScope {
+            val pump = launch { while (true) { delay(700); if (got.isNotEmpty()) mem.avail.putAll(got) } }
             val gate = kotlinx.coroutines.sync.Semaphore(6)
             todo.map { t ->
                 async {
                     gate.withPermit {
                         runCatching { de.lychtlos.fundustv.data.Tmdb.availability(t) }.getOrNull()?.let { a ->
-                            mem.avail[t.k] = (a.flat + a.free).distinctBy { de.lychtlos.fundustv.data.providerKeyOf(it.name) }
+                            got[t.k] = (a.flat + a.free).distinctBy { de.lychtlos.fundustv.data.providerKeyOf(it.name) }
                         }
                     }
                 }
             }.awaitAll()
-        }
+            pump.cancel()
+        } } finally { mem.avail.putAll(got) }
+        checked = true
     }
     val pKey = { p: de.lychtlos.fundustv.data.Provider -> de.lychtlos.fundustv.data.providerKeyOf(p.name) }
     val mineKeys = app.providers.mapNotNull { id -> app.allProviders.firstOrNull { it.id == id } }.map(pKey).toSet()
@@ -189,7 +206,7 @@ fun WatchScreen(app: AppState, mem: HomeMemory) {
                         FChip(selected = mem.prov == k, onClick = { mem.prov = k; mem.focusKey = null }) { Text((if (k in mineKeys) "✓ " else "") + "$name  $n", fontSize = 14.sp) }
                     }
                     if (noneN > 0) item { FChip(selected = mem.prov == "-", onClick = { mem.prov = "-"; mem.focusKey = null }) { Text("Bei keinem Dienst  $noneN", fontSize = 14.sp) } }
-                    if (mem.avail.size < wl0.size) item { Text("lädt …", fontSize = 13.sp, color = C.ink2, modifier = Modifier.padding(start = 6.dp, top = 10.dp)) }
+                    if (!checked) item { Text("lädt …", fontSize = 13.sp, color = C.ink2, modifier = Modifier.padding(start = 6.dp, top = 10.dp)) }
                 }
             }
         },

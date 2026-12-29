@@ -54,6 +54,9 @@ object HomeChannels {
 
     private fun fill(ctx: Context, c: Ch, list: List<Title>, first: Boolean = false) {
         val id = channelId(ctx, c, first) ?: return
+        val sig = list.joinToString("|") { it.k + it.title + it.poster + it.why }.hashCode().toString() + ":" + id
+        val prefs = ctx.getSharedPreferences("channels", Context.MODE_PRIVATE)
+        if (prefs.getString("sig-" + c.key, null) == sig) return
         // Programme neu schreiben (einfach und robust; wenige Einträge)
         ctx.contentResolver.delete(TvContractCompat.buildPreviewProgramsUriForChannel(id), null, null)
         list.forEachIndexed { i, t ->
@@ -70,5 +73,6 @@ object HomeChannels {
                 .build()
             ctx.contentResolver.insert(TvContractCompat.PreviewPrograms.CONTENT_URI, p.toContentValues())
         }
+        prefs.edit().putString("sig-" + c.key, sig).apply()
     }
 }
